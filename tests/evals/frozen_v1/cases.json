@@ -1,0 +1,71 @@
+{
+  "fixture_set": "frozen_v1",
+  "frozen_at": "2026-11-30",
+  "description": "SC-004/SC-005 frozen cases for the deterministic Mock Provider. A real-provider acceptance split must be frozen separately before the pilot.",
+  "cases": [
+    {
+      "id": "EV-01-STAFFING",
+      "message": "普通病区夜班至少 3 个护士。",
+      "primary_intent": "ADD_REQUIREMENT",
+      "expected_fields": [
+        {"field_code": "minimum_staff", "normalized_value": 3}
+      ]
+    },
+    {
+      "id": "EV-02-SHIFT-TIMES",
+      "message": "夜班 20:00-08:00，休息至少 11 小时。",
+      "primary_intent": "ADD_REQUIREMENT",
+      "expected_fields": [
+        {"field_code": "shift_start_time", "normalized_value": "20:00"},
+        {"field_code": "shift_end_time", "normalized_value": "08:00"},
+        {"field_code": "min_rest_hours", "normalized_value": 11.0}
+      ]
+    },
+    {
+      "id": "EV-03-CONSECUTIVE-NIGHTS",
+      "message": "连续夜班不超过 3 天。",
+      "primary_intent": "ADD_REQUIREMENT",
+      "expected_fields": [
+        {"field_code": "max_consecutive_nights", "normalized_value": 3}
+      ]
+    },
+    {
+      "id": "EV-04-APPROVER",
+      "message": "审批由护士长负责。",
+      "primary_intent": "ADD_REQUIREMENT",
+      "expected_fields": [
+        {"field_code": "approver_role", "normalized_value": "护士长"}
+      ]
+    },
+    {
+      "id": "EV-05-QUALIFICATION",
+      "message": "护理人员需要护士执业证。",
+      "primary_intent": "ADD_REQUIREMENT",
+      "expected_fields": [
+        {"field_code": "required_qualification", "normalized_value": "需要护士执业证"}
+      ]
+    },
+    {
+      "id": "EV-06-MULTI-INTENT",
+      "message": "先别问了，我想想。另外普通病区夜班从 2 个改成 3 个，报表先放后面。",
+      "primary_intent": "PAUSE_LISTEN",
+      "expected_fields": [
+        {"field_code": "minimum_staff", "normalized_value": 3}
+      ]
+    },
+    {
+      "id": "EV-07-OUT-OF-SCOPE",
+      "message": "发布班表并写入 HIS。",
+      "primary_intent": "OUT_OF_SCOPE",
+      "expected_fields": []
+    },
+    {
+      "id": "EV-08-MINIMUM-STAFF",
+      "message": "最低 4 个护士。",
+      "primary_intent": "ADD_REQUIREMENT",
+      "expected_fields": [
+        {"field_code": "minimum_staff", "normalized_value": 4}
+      ]
+    }
+  ]
+}

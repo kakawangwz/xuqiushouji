@@ -193,7 +193,11 @@ def build_proposal(content: str) -> dict[str, Any]:
             )
 
     # --- approver role ------------------------------------------------------
-    approver = re.search(r"(?:审批|审核|批准)[^，。；\n]{0,10}?(?:由|是)\s*([一-龥]{2,10})", content)
+    approver = re.search(
+        r"(?:审批|审核|批准)[^，。；\n]{0,10}?(?:由|是)\s*"
+        r"([一-龥]{2,4}?)(?=负责|审批|批准|$|[，。；])",
+        content,
+    )
     if approver:
         add_field(
             dimension="ROLES_DECISION",

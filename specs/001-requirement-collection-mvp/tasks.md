@@ -319,7 +319,7 @@
 - [ ] T154 [P] Add metrics and trace attributes for API, Worker/Lease, LLM, SSE, DB, and business quality in `src/roster_agent/infrastructure/observability/metrics.py`
 - [ ] T155 [P] Create backup/restore and RPO/RTO runbook in `docs/runbooks/backup_restore.md`
 - [x] T156 [P] Complete RLS/composite-FK/migration conformance tests in `tests/integration/test_rls.py`, `tests/integration/test_migrations.py`
-- [ ] T157 [P] Create frozen LLM evaluation suite and regression runner in `tests/evals/`, `tests/evals/frozen_v1/` using the SC-005 critical-field list from T035 and the SC-006 high-risk conflict set from T112
+- [x] T157 [P] Create frozen LLM evaluation suite and regression runner in `tests/evals/`, `tests/evals/frozen_v1/` using the SC-005 critical-field list from T035 and the SC-006 high-risk conflict set from T112
 - [ ] T158 [P] Implement configurable retention and controlled deletion workflow with `deletion_requests` state machine (PENDING_APPROVAL/APPROVED/REJECTED/EXECUTING/SUCCEEDED/FAILED), `expected_status`, idempotency, approval separation-of-duties, audit, and no physical delete of withdrawn/audit data in `src/roster_agent/application/services/retention_service.py`, `apps/api/routers/admin.py` per FR-042 and `data-model.md` `deletion_requests.status`, `deletion_requests.resource_type`, `deletion_requests.idempotency_key`, `audit_events.action`, `audit_events.result_status`, `report_snapshots.status`
 - [ ] T159 [P] Add audit coverage tests for login, confirm, correction, authority verification, report, deletion request/approve/reject/execute, and admin emergency access with `result_status`/`source_ip` in `tests/security/test_audit.py` per `data-model.md` `audit_events.result_status`, `audit_events.source_ip`
 - [x] T160 [P] Audit desktop layout, 1024px panel collapse, empty/loading/error states in `frontend/src/app/`, `frontend/src/shared/components/`
@@ -570,6 +570,7 @@ Task: "Implement frontend session list/history in frontend/src/features/sessions
 | `tests/security/test_audit.py` | PASS（6 passed：登录/确认/纠正/制度核验/报告/删除链审计与 `result_status`；`source_ip` 覆盖登录/确认/纠正/核验/删除链） |
 | `tests/fixtures/conflicts/high_risk_v1/` + `tests/unit/test_conflict_rules.py` | PASS（21 passed：六类 SC-006 高危冲突 + 4 个负例） |
 | `tests/performance/locustfile.py`（100 用户写入） | PASS（100 users / 1m：2,783 请求，0 失败，聚合 P95 2000ms；首次运行暴露连接池耗尽并已修复） |
+| `tests/evals/frozen_v1/` + `tests/evals/test_frozen_eval.py` | PASS（12 passed：意图准确率 1.000、关键字段 F1 1.000、SC-006 冻结集引用） |
 | `frontend/tests/e2e/test_us1_capture.spec.ts` | PASS（1 passed / 19.8s：系统 Edge；登录→建会话→发消息→需求卡→证据链） |
 | `frontend/tests/e2e/test_us2_confirm.spec.ts` | PASS（1 passed / 6.3s：编辑→V2→确认（待核验不变）→撤回→版本历史 V2/V1） |
 | `frontend/tests/e2e/test_us3_panel.spec.ts` | PASS（1 passed / 4.1s：意图/维度/字段面板 + 证据链定位来源消息联动） |
@@ -802,11 +803,21 @@ Task: "Implement frontend session list/history in frontend/src/features/sessions
   聚合 P95 2000ms、消息 POST P95 1800ms。
 - T152 勾选；5 分钟 soak 与部署容量评审作为试点前事项保留。
 
+**已验证（本轮：T157 冻结评测）**
+
+- 新增 `tests/evals/frozen_v1/cases.json`（8 条冻结用例）与
+  `tests/evals/test_frozen_eval.py`：逐例断言主意图与关键字段；聚合门禁为
+  意图准确率 ≥95%、关键字段 F1 ≥90%；断言期望字段属于 SC-005 关键字段集，
+  并校验 SC-006 冻结冲突集六类齐备（规则断言由 `tests/unit/test_conflict_rules.py` 承担）。
+- 首次运行失败：Mock 审批角色正则贪婪吞入“负责”，EV-04 失败且 F1=0.889；
+  修正边界后意图准确率 **1.000**、关键字段 F1 **1.000**。
+- 全量 `uv run pytest -q`：**144 passed**；`ruff` 0；`pyright` 0。
+
 **未验证 / 未覆盖**
 
+- 真实模型验收样本拆分（当前冻结集为确定性 Mock Provider 回归；试点前需另冻结验收集）。
 - 5 分钟 soak 与部署容量评审（T152 的试点前事项）。
-- 冻结 LLM 评测（T157）、T159 的管理员紧急访问缺口。
-- 迁移显式 DDL 拆分、T162 quickstart 实跑与 T166 最终签核。
+- T159 的管理员紧急访问缺口；迁移显式 DDL 拆分、T162 quickstart 实跑与 T166 最终签核。
 - T152 Locust 压测、T157 冻结 LLM 评测套件、T160–T161 完整桌面/无障碍审计与 Playwright 全套 E2E。
 - 迁移 0001–0005 的显式 DDL 拆分（当前方案见 README “已知限制”）。
 - T162 quickstart 实跑记录与 T166 最终门禁签核。
