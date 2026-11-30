@@ -81,7 +81,7 @@
 - [ ] T039 [P] Implement frontend SSE client with `Last-Event-ID` and query invalidation in `frontend/src/shared/api/sse.ts`
 - [ ] T040 [P] Implement test fixtures for real PostgreSQL/Redis and Mock Provider in `tests/conftest.py`, `tests/fixtures/db.py`, `tests/fixtures/llm.py`
 - [ ] T041 Implement health/readiness endpoints and startup checks in `apps/api/routers/health.py`, `apps/api/main.py`
-- [ ] T042 Implement migration/RLS conformance test skeleton in `tests/integration/test_migrations.py`, `tests/integration/test_rls.py`
+- [x] T042 Implement migration/RLS conformance test skeleton in `tests/integration/test_migrations.py`, `tests/integration/test_rls.py`
 - [ ] T043 Implement base repository patterns and pagination helpers in `src/roster_agent/infrastructure/db/repositories/base.py`
 
 **Checkpoint**: 数据库、认证、DLP、队列、LLM 契约、模板种子与前端壳层就绪；用户故事可开始。
@@ -318,7 +318,7 @@
 - [ ] T153 [P] Create and annotate the frozen DLP sample set for SC-013 in `tests/security/fixtures/dlp_frozen_v1/` (prohibited/redactable categories, expected outcomes, false-negative/false-positive cases, no real patient data, pinned DLP rule-set version) and add security test matrix for tenant override, DLP, Prompt Injection, and role escalation in `tests/security/` per SC-013
 - [ ] T154 [P] Add metrics and trace attributes for API, Worker/Lease, LLM, SSE, DB, and business quality in `src/roster_agent/infrastructure/observability/metrics.py`
 - [ ] T155 [P] Create backup/restore and RPO/RTO runbook in `docs/runbooks/backup_restore.md`
-- [ ] T156 [P] Complete RLS/composite-FK/migration conformance tests in `tests/integration/test_rls.py`, `tests/integration/test_migrations.py`
+- [x] T156 [P] Complete RLS/composite-FK/migration conformance tests in `tests/integration/test_rls.py`, `tests/integration/test_migrations.py`
 - [ ] T157 [P] Create frozen LLM evaluation suite and regression runner in `tests/evals/`, `tests/evals/frozen_v1/` using the SC-005 critical-field list from T035 and the SC-006 high-risk conflict set from T112
 - [ ] T158 [P] Implement configurable retention and controlled deletion workflow with `deletion_requests` state machine (PENDING_APPROVAL/APPROVED/REJECTED/EXECUTING/SUCCEEDED/FAILED), `expected_status`, idempotency, approval separation-of-duties, audit, and no physical delete of withdrawn/audit data in `src/roster_agent/application/services/retention_service.py`, `apps/api/routers/admin.py` per FR-042 and `data-model.md` `deletion_requests.status`, `deletion_requests.resource_type`, `deletion_requests.idempotency_key`, `audit_events.action`, `audit_events.result_status`, `report_snapshots.status`
 - [ ] T159 [P] Add audit coverage tests for login, confirm, correction, authority verification, report, deletion request/approve/reject/execute, and admin emergency access with `result_status`/`source_ip` in `tests/security/test_audit.py` per `data-model.md` `audit_events.result_status`, `audit_events.source_ip`
@@ -565,6 +565,8 @@ Task: "Implement frontend session list/history in frontend/src/features/sessions
 | `tests/contract/test_reports.py` | PASS（5 passed：幂等请求、生成/Markdown/未决元数据、快照不可变、404） |
 | `tests/contract/test_admin_deletion.py` | PASS（6 passed：角色越权、幂等创建、职责分离、执行与审计、expected_status 409、驳回终态） |
 | `tests/integration/test_session_lock.py` | PASS（锁查询刷新陈旧计数，防 `message_order` 重复） |
+| `tests/integration/test_migrations.py` | PASS（3 passed：Alembic head、ORM metadata 无漂移、核心表存在） |
+| `tests/integration/test_rls.py` | PASS（8 passed：FORCE RLS、全局表无 RLS、fail-closed、跨租户插入拦截、参考表只读、组合外键） |
 | `tests/contract/test_requirement_actions.py` | PASS（7 passed：确认不改核验、stale 409、撤回保留版本、status 拒绝 CONFIRMED、核验 403/201、确认不覆盖已核验） |
 | `tests/contract/test_conflicts_follow_ups.py` | PASS（6 passed：冲突列表/解决、stale 409、跟进列表、expected_status 409、未知冲突 404） |
 | DeepSeek 实模型（`deepseek-flash`） | PASS：分析 3 字段；E2E 4 字段 → 2 需求 → STAGE 报告；`llm_calls` 记录 2700→1989 tokens / 9.8s |
@@ -642,6 +644,17 @@ Task: "Implement frontend session list/history in frontend/src/features/sessions
 - 契约测试目录强制 API 使用 `NullDispatcher`，避免开发者本机 Worker 与测试竞争；
   Worker/队列行为由集成测试覆盖。
 - 全量 `uv run pytest -q`：103 passed；`ruff` 0；`pyright` 0。
+
+**已验证（本轮：迁移与 RLS 一致性）**
+
+- `tests/integration/test_migrations.py`（3 项）：数据库处于 Alembic head；
+  `compare_metadata` 与 ORM metadata 无漂移；20 张核心表齐备。
+- `tests/integration/test_rls.py`（8 项）：所有 tenant-owned 表 `ENABLE/FORCE ROW LEVEL SECURITY`；
+  全局参考表无 RLS；无 `app.tenant_id` 时 fail-closed（0 行）；正确租户可见、随机租户不可见；
+  RLS 拒绝跨租户插入；`app_runtime` 对参考表只读（SELECT 可用、UPDATE 被拒）；
+  组合外键阻止跨租户 message 引用会话。
+- 顺带修复 `alembic.ini` 缺少 `path_separator` 的 Alembic 弃用告警。
+- 全量 `uv run pytest -q`：114 passed；`ruff` 0；`pyright` 0。
 
 **未验证 / 未覆盖**
 
