@@ -569,6 +569,7 @@ Task: "Implement frontend session list/history in frontend/src/features/sessions
 | `tests/integration/test_rls.py` | PASS（8 passed：FORCE RLS、全局表无 RLS、fail-closed、跨租户插入拦截、参考表只读、组合外键） |
 | `tests/security/test_audit.py` | PASS（6 passed：登录/确认/纠正/制度核验/报告/删除链审计与 `result_status`；`source_ip` 覆盖登录/确认/纠正/核验/删除链） |
 | `tests/fixtures/conflicts/high_risk_v1/` + `tests/unit/test_conflict_rules.py` | PASS（21 passed：六类 SC-006 高危冲突 + 4 个负例） |
+| `tests/performance/locustfile.py`（只读冒烟） | PASS（2 users / 10s：33 请求，0 失败，P95 130ms；100 用户 SC-009 未执行） |
 | `tests/contract/test_requirement_actions.py` | PASS（7 passed：确认不改核验、stale 409、撤回保留版本、status 拒绝 CONFIRMED、核验 403/201、确认不覆盖已核验） |
 | `tests/contract/test_conflicts_follow_ups.py` | PASS（6 passed：冲突列表/解决、stale 409、跟进列表、expected_status 409、未知冲突 404） |
 | DeepSeek 实模型（`deepseek-flash`） | PASS：分析 3 字段；E2E 4 字段 → 2 需求 → STAGE 报告；`llm_calls` 记录 2700→1989 tokens / 9.8s |
@@ -697,9 +698,22 @@ Task: "Implement frontend session list/history in frontend/src/features/sessions
 - 参数化测试断言 `rule_code`、`conflict_type`、`impact_level`；另断言冻结集覆盖全部六类 SC-006 场景。
 - 全量 `uv run pytest -q`：132 passed；`ruff` 0；`pyright` 0。
 
+**本轮验证（T152 部分：Locust 冒烟）**
+
+- 新增 `tests/performance/locustfile.py`：默认只读流量（会话/需求/消息列表）；
+  只有 `LOCUST_ENABLE_WRITES=1` 时才发送 2,000 字符消息，避免本地冒烟触发真实模型。
+- 中文 Windows 下 Locust 读取 `pyproject.toml` 会因 GBK 解码失败，命令需加
+  `PYTHONUTF8=1`；已在冒烟中验证。
+- 冒烟结果：2 用户 / 10 秒 → 33 请求、0 失败、P95 130ms、平均 70ms。
+- **T152 不勾选**：SC-009 的 100 并发活跃会话（含写入与队列积压）尚未执行，
+  需要 Mock 或院方批准模型端点。
+- **T047 本轮被环境阻塞**：`npx playwright install chromium` 超过 10 分钟未完成
+  （内网无法下载浏览器），未安装 Chromium；E2E 未运行。
+
 **未验证 / 未覆盖**
 
-- Playwright 全套 E2E、Locust 压测、冻结 LLM 评测与无障碍审计待补。
+- T047 Playwright 全套 E2E（浏览器无法下载）；T152 的 100 用户负载；
+  冻结 LLM 评测与无障碍审计待补。
 - T152 Locust 压测、T157 冻结 LLM 评测套件、T160–T161 完整桌面/无障碍审计与 Playwright 全套 E2E。
 - 迁移 0001–0005 的显式 DDL 拆分（当前方案见 README “已知限制”）。
 - T162 quickstart 实跑记录与 T166 最终门禁签核。
