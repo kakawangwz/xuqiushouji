@@ -141,7 +141,7 @@
 - [x] T068 [P] [US2] Contract tests for requirement PATCH/confirm/withdraw/status/versions/corrections in `tests/contract/test_requirement_actions.py`
 - [ ] T069 [P] [US2] Integration test for correct → confirm → withdraw and authority status unchanged in `tests/integration/test_us2_confirmation.py`
 - [ ] T070 [P] [US2] Unit tests for Requirement state transitions including DEFERRED/SKIPPED/NOT_APPLICABLE and version-bound confirmation in `tests/unit/test_requirement_state_machine.py`
-- [ ] T071 [P] [US2] Playwright E2E for edit, confirm, withdraw, and version history in `tests/e2e/test_us2_confirm.spec.ts`
+- [x] T071 [P] [US2] Playwright E2E for edit, confirm, withdraw, and version history in `tests/e2e/test_us2_confirm.spec.ts`
 
 ### Implementation for User Story 2
 
@@ -571,6 +571,7 @@ Task: "Implement frontend session list/history in frontend/src/features/sessions
 | `tests/fixtures/conflicts/high_risk_v1/` + `tests/unit/test_conflict_rules.py` | PASS（21 passed：六类 SC-006 高危冲突 + 4 个负例） |
 | `tests/performance/locustfile.py`（只读冒烟） | PASS（2 users / 10s：33 请求，0 失败，P95 130ms；100 用户 SC-009 未执行） |
 | `frontend/tests/e2e/test_us1_capture.spec.ts` | PASS（1 passed / 19.8s：系统 Edge；登录→建会话→发消息→需求卡→证据链） |
+| `frontend/tests/e2e/test_us2_confirm.spec.ts` | PASS（1 passed / 6.3s：编辑→V2→确认（待核验不变）→撤回→版本历史 V2/V1） |
 | `tests/contract/test_requirement_actions.py` | PASS（7 passed：确认不改核验、stale 409、撤回保留版本、status 拒绝 CONFIRMED、核验 403/201、确认不覆盖已核验） |
 | `tests/contract/test_conflicts_follow_ups.py` | PASS（6 passed：冲突列表/解决、stale 409、跟进列表、expected_status 409、未知冲突 404） |
 | DeepSeek 实模型（`deepseek-flash`） | PASS：分析 3 字段；E2E 4 字段 → 2 需求 → STAGE 报告；`llm_calls` 记录 2700→1989 tokens / 9.8s |
@@ -719,9 +720,18 @@ Task: "Implement frontend session list/history in frontend/src/features/sessions
 - 用例结果：登录 → 新建会话 → 发送消息 → 需求卡 → 证据链，**1 passed / 19.8s**。
 - 前端 `typecheck`/`lint`/`test:unit`（6 passed）与后端 `ruff`/`pyright`/`pytest`（132 passed）全绿。
 
+**已验证（本轮：T071 US2 E2E）**
+
+- 新增 `frontend/tests/e2e/test_us2_confirm.spec.ts`：编辑生成 V2 → 确认
+  （`authority_status` 仍为 `TO_VERIFY`）→ 撤回 → 版本历史同时显示 V2/V1。
+- E2E 运行时使用 `LLM_PROVIDER=mock` 的 Worker（确定性、无真实模型调用）；
+  结束后已恢复真实 DeepSeek Worker。
+- 结果：1 passed / 6.3s（系统 Edge）；前端 typecheck/lint/unit 与后端
+  `ruff`/`pyright`/`pytest`（132 passed）全绿。
+
 **未验证 / 未覆盖**
 
-- T047 仅完成 US1 用例；US2–US7 的 Playwright 用例尚未编写。
+- US3–US7 的 Playwright 用例尚未编写。
 - T152 的 100 用户负载、冻结 LLM 评测与无障碍审计待补。
 - T152 Locust 压测、T157 冻结 LLM 评测套件、T160–T161 完整桌面/无障碍审计与 Playwright 全套 E2E。
 - 迁移 0001–0005 的显式 DDL 拆分（当前方案见 README “已知限制”）。
