@@ -567,6 +567,7 @@ Task: "Implement frontend session list/history in frontend/src/features/sessions
 | `tests/integration/test_session_lock.py` | PASS（锁查询刷新陈旧计数，防 `message_order` 重复） |
 | `tests/integration/test_migrations.py` | PASS（3 passed：Alembic head、ORM metadata 无漂移、核心表存在） |
 | `tests/integration/test_rls.py` | PASS（8 passed：FORCE RLS、全局表无 RLS、fail-closed、跨租户插入拦截、参考表只读、组合外键） |
+| `tests/security/test_audit.py` | PASS（6 passed：登录/确认/纠正/制度核验/报告/删除链审计与 `result_status`；`source_ip` 仅登录/消息入口断言） |
 | `tests/contract/test_requirement_actions.py` | PASS（7 passed：确认不改核验、stale 409、撤回保留版本、status 拒绝 CONFIRMED、核验 403/201、确认不覆盖已核验） |
 | `tests/contract/test_conflicts_follow_ups.py` | PASS（6 passed：冲突列表/解决、stale 409、跟进列表、expected_status 409、未知冲突 404） |
 | DeepSeek 实模型（`deepseek-flash`） | PASS：分析 3 字段；E2E 4 字段 → 2 需求 → STAGE 报告；`llm_calls` 记录 2700→1989 tokens / 9.8s |
@@ -655,6 +656,26 @@ Task: "Implement frontend session list/history in frontend/src/features/sessions
   组合外键阻止跨租户 message 引用会话。
 - 顺带修复 `alembic.ini` 缺少 `path_separator` 的 Alembic 弃用告警。
 - 全量 `uv run pytest -q`：114 passed；`ruff` 0；`pyright` 0。
+
+**已验证（本轮：审计覆盖）**
+
+- 新增 `analysis.correction` 审计：此前右侧字段纠正只写 `analysis_corrections`，未写
+  `audit_events`（FR-037 明确要求“纠正”可审计）；已在 `AnalysisCorrectionService` 接入。
+- `tests/security/test_audit.py`（6 项）验证：
+  - `auth.login` 审计且记录 `source_ip`；
+  - `requirement.confirmed` 与 `analysis.correction` 审计；
+  - `authority.verified` 审计且操作者非空；
+  - `report.generated` 审计；
+  - `deletion.requested/approved/executed` 全链路审计；
+  - `result_status` 取值受控（SUCCESS/FAILURE/DENIED）且存在 SUCCESS。
+- 全量 `uv run pytest -q`：120 passed；`ruff` 0；`pyright` 0。
+
+**T159 未勾选的原因（缺口已报告，未擅自实现）**
+
+1. **管理员紧急访问**：REST 契约与实现中均无对应端点，无法测试；需要先更新契约并确认方案。
+2. **`source_ip` 覆盖不完整**：登录与消息入口会把 `source_ip` 传入审计；需求确认/纠正/
+   制度核验/受控删除的路由当前未传 `source_ip`（审计行该列为 NULL），报告生成在 Worker
+   侧没有请求上下文。若要满足 T159 的完整措辞，需要把 `source_ip` 从路由透传到这些服务。
 
 **未验证 / 未覆盖**
 

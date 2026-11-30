@@ -16,6 +16,7 @@ from roster_agent.application.services.event_service import EventService
 from roster_agent.application.services.requirement_service import RequirementService
 from roster_agent.domain.enums import ConstraintType, ValueType
 from roster_agent.domain.errors import DomainError, ResourceNotFound
+from roster_agent.infrastructure.audit.audit_service import AuditService
 from roster_agent.infrastructure.auth.principal import Principal
 from roster_agent.infrastructure.db.models.analysis import AnalysisCorrection
 from roster_agent.infrastructure.db.repositories.analysis_repository import AnalysisRepository
@@ -37,6 +38,7 @@ class AnalysisCorrectionService:
         requirement_service: RequirementService,
         events: EventService,
         authz: AuthorizationService,
+        audit: AuditService,
     ) -> None:
         self.analyses = analyses
         self.messages = messages
@@ -45,6 +47,7 @@ class AnalysisCorrectionService:
         self.requirement_service = requirement_service
         self.events = events
         self.authz = authz
+        self.audit = audit
 
     def correct(
         self,
@@ -106,6 +109,19 @@ class AnalysisCorrectionService:
             )
             applied_requirement_id = str(patched.id)
             applied_version_no = patched.current_version
+        self.audit.record(
+            tenant_id=principal.tenant_id,
+            actor_user_id=principal.user_id,
+            action="analysis.correction",
+            resource_type="ANALYSIS",
+            resource_id=analysis.id,
+            after={
+                "correction_id": str(correction.id),
+                "extracted_field_id": str(field.id),
+                "applied_requirement_id": applied_requirement_id,
+                "applied_version_no": applied_version_no,
+            },
+        )
         self.events.emit(
             session,
             "analysis.corrected",

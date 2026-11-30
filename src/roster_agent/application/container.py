@@ -202,6 +202,7 @@ def build_services(
         requirement_service=requirement_service,
         events=events,
         authz=authz,
+        audit=audit,
     )
     analysis_feedback = AnalysisFeedbackService(
         analyses=analyses, messages=messages, sessions=sessions, authz=authz
