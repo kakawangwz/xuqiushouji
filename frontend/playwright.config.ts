@@ -1,8 +1,13 @@
 import { defineConfig, devices } from "@playwright/test";
 
+// Windows workstations in the hospital intranet cannot download Playwright's
+// bundled Chromium, so local runs use the system Edge. CI keeps using Chromium.
+const useSystemEdge =
+  process.env.PLAYWRIGHT_BROWSER !== "chromium" && process.platform === "win32";
+
 export default defineConfig({
   testDir: "./tests/e2e",
-  timeout: 60_000,
+  timeout: 180_000,
   expect: { timeout: 10_000 },
   fullyParallel: false,
   retries: process.env.CI ? 1 : 0,
@@ -12,5 +17,7 @@ export default defineConfig({
     trace: "retain-on-failure",
     viewport: { width: 1440, height: 900 },
   },
-  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
+  projects: useSystemEdge
+    ? [{ name: "edge", use: { ...devices["Desktop Edge"], channel: "msedge" } }]
+    : [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
 });

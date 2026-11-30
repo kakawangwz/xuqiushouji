@@ -12,19 +12,21 @@ test.describe("US1 requirement capture", () => {
     await page.goto("/login");
     await page.getByLabel("账号").fill(USERNAME);
     await page.getByLabel("密码").fill(PASSWORD);
-    await page.getByRole("button", { name: "登录" }).click();
+    // Ant Design inserts a space between two Chinese characters ("登 录").
+    await page.getByRole("button", { name: /登\s*录/ }).click();
 
     await expect(page.getByText("我的需求收集会话")).toBeVisible();
     await page.getByRole("button", { name: "新建会话" }).click();
     await page.getByLabel("会话标题").fill("E2E 住院病区护理排班需求");
-    await page.getByRole("button", { name: "创建" }).click();
+    await page.getByRole("button", { name: /创\s*建/ }).click();
 
     await expect(page.getByLabel("需求清单")).toBeVisible();
     const composer = page.getByLabel("输入排班需求描述");
     await composer.fill("普通病区夜班至少 3 个护士，从 2 个改成 3 个；每月排班一次。");
-    await page.getByRole("button", { name: "发送" }).click();
+    await page.getByRole("button", { name: /发\s*送/ }).click();
 
-    await expect(page.locator(".requirement-card").first()).toBeVisible({ timeout: 30_000 });
+    // Real model calls can take 10–20s; allow a generous window.
+    await expect(page.locator(".requirement-card").first()).toBeVisible({ timeout: 90_000 });
     const card = page.locator(".requirement-card").first();
     await expect(card.getByText("处理状态").or(card.locator(".ant-tag").first())).toBeVisible();
     await card.getByRole("button", { name: "查看详情与版本链" }).click();
