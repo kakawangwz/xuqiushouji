@@ -233,7 +233,7 @@
 - [x] T112 [P] [US5] Create the frozen high-risk conflict fixture set (value, timing, role, hard/soft, cross-scope, continuous night/rest) in `tests/fixtures/conflicts/high_risk_v1/` and unit tests for deterministic conflict rules in `tests/unit/test_conflict_rules.py` per SC-006
 - [ ] T113 [P] [US5] Integration test for conflict create/resolve and follow-up creation in `tests/integration/test_us5_conflicts.py`
 - [x] T114 [P] [US5] Contract tests for conflicts list/resolve in `tests/contract/test_conflicts.py`（已由 `tests/contract/test_conflicts_follow_ups.py` 覆盖，含 follow-ups）
-- [ ] T115 [P] [US5] Playwright E2E for conflict card and resolution in `tests/e2e/test_us5_conflicts.spec.ts`
+- [x] T115 [P] [US5] Playwright E2E for conflict card and resolution in `tests/e2e/test_us5_conflicts.spec.ts`
 
 ### Implementation for User Story 5
 
@@ -576,6 +576,7 @@ Task: "Implement frontend session list/history in frontend/src/features/sessions
 | `frontend/tests/e2e/test_us4_controls.spec.ts` | PASS（1 passed / 4.3s：静默倾听→暂停→恢复→延后问题节点） |
 | `frontend/tests/e2e/test_us6_report.spec.ts` | PASS（1 passed / 6.0s：STAGE 报告→预览→复制→版本列表） |
 | `frontend/tests/e2e/test_us7_resume.spec.ts` | PASS（1 passed / 4.2s：局部优化场景→刷新→历史恢复，数据一致） |
+| `frontend/tests/e2e/test_us5_conflicts.spec.ts` | PASS（1 passed / 2.0s：高影响冲突→解决→RESOLVED→需求回待确认） |
 | `tests/contract/test_requirement_actions.py` | PASS（7 passed：确认不改核验、stale 409、撤回保留版本、status 拒绝 CONFIRMED、核验 403/201、确认不覆盖已核验） |
 | `tests/contract/test_conflicts_follow_ups.py` | PASS（6 passed：冲突列表/解决、stale 409、跟进列表、expected_status 409、未知冲突 404） |
 | DeepSeek 实模型（`deepseek-flash`） | PASS：分析 3 字段；E2E 4 字段 → 2 需求 → STAGE 报告；`llm_calls` 记录 2700→1989 tokens / 9.8s |
@@ -763,10 +764,18 @@ Task: "Implement frontend session list/history in frontend/src/features/sessions
 - 运行使用 `LLM_PROVIDER=mock` Worker；结束后恢复真实 DeepSeek Worker。
 - 结果：1 passed / 4.2s（系统 Edge）；前端与后端门禁全绿（后端 132 passed）。
 
+**已验证（本轮：T115 US5 E2E）**
+
+- 新增 `tests/e2e/seed_us5_conflict.py`：用 Mock Provider 进程内生成两条需求并播种一条
+  `OPEN / VALUE_CONFLICT / HIGH` 冲突（测试夹具，直接写测试数据库，不改模型）。
+- 新增 `frontend/tests/e2e/test_us5_conflicts.spec.ts`：冲突面板显示高影响/类型/OPEN →
+  记录解决结论 → 冲突 `RESOLVED` 并显示结论 → 相关需求回到“待确认”（不恢复已确认）。
+- 结果：1 passed / 2.0s（系统 Edge）；前端与后端门禁全绿（后端 132 passed）。
+
 **未验证 / 未覆盖**
 
-- US5（冲突）的 Playwright 用例尚未编写（需先准备冲突数据）。
-- T152 的 100 用户负载、冻结 LLM 评测与无障碍审计待补。
+- T152 的 100 用户写入负载（需 Mock/批准模型端点）。
+- 冻结 LLM 评测（T157）、无障碍审计（T161）、T159 的管理员紧急访问缺口。
 - T152 Locust 压测、T157 冻结 LLM 评测套件、T160–T161 完整桌面/无障碍审计与 Playwright 全套 E2E。
 - 迁移 0001–0005 的显式 DDL 拆分（当前方案见 README “已知限制”）。
 - T162 quickstart 实跑记录与 T166 最终门禁签核。

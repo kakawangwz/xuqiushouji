@@ -80,7 +80,9 @@ def test_confirm_and_correction_are_audited(
     )
     assert corrected.status_code == 201, corrected.text
 
-    confirm_rows = [row for row in _audit(principal, action="requirement.confirmed") if row.resource_id == requirement_id]
+    confirm_rows = [
+        row for row in _audit(principal, action="requirement.confirmed") if row.resource_id == requirement_id
+    ]
     correction_rows = [
         row
         for row in _audit(principal, action="analysis.correction")
