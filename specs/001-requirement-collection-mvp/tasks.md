@@ -322,7 +322,7 @@
 - [ ] T157 [P] Create frozen LLM evaluation suite and regression runner in `tests/evals/`, `tests/evals/frozen_v1/` using the SC-005 critical-field list from T035 and the SC-006 high-risk conflict set from T112
 - [ ] T158 [P] Implement configurable retention and controlled deletion workflow with `deletion_requests` state machine (PENDING_APPROVAL/APPROVED/REJECTED/EXECUTING/SUCCEEDED/FAILED), `expected_status`, idempotency, approval separation-of-duties, audit, and no physical delete of withdrawn/audit data in `src/roster_agent/application/services/retention_service.py`, `apps/api/routers/admin.py` per FR-042 and `data-model.md` `deletion_requests.status`, `deletion_requests.resource_type`, `deletion_requests.idempotency_key`, `audit_events.action`, `audit_events.result_status`, `report_snapshots.status`
 - [ ] T159 [P] Add audit coverage tests for login, confirm, correction, authority verification, report, deletion request/approve/reject/execute, and admin emergency access with `result_status`/`source_ip` in `tests/security/test_audit.py` per `data-model.md` `audit_events.result_status`, `audit_events.source_ip`
-- [ ] T160 [P] Audit desktop layout, 1024px panel collapse, empty/loading/error states in `frontend/src/app/`, `frontend/src/shared/components/`
+- [x] T160 [P] Audit desktop layout, 1024px panel collapse, empty/loading/error states in `frontend/src/app/`, `frontend/src/shared/components/`
 - [x] T161 [P] Add frontend accessibility checks for keyboard navigation, labels, and focus order in `frontend/src/shared/components/`, `tests/e2e/test_accessibility.spec.ts`
 - [ ] T162 Run quickstart validation scenarios and record results in `specs/001-requirement-collection-mvp/quickstart.md`
 - [ ] T163 Update README, architecture, API usage, and operations docs in `README.md`, `docs/architecture.md`, `docs/api.md`
@@ -578,6 +578,7 @@ Task: "Implement frontend session list/history in frontend/src/features/sessions
 | `frontend/tests/e2e/test_us7_resume.spec.ts` | PASS（1 passed / 4.2s：局部优化场景→刷新→历史恢复，数据一致） |
 | `frontend/tests/e2e/test_us5_conflicts.spec.ts` | PASS（1 passed / 2.0s：高影响冲突→解决→RESOLVED→需求回待确认） |
 | `frontend/tests/e2e/test_accessibility.spec.ts` | PASS（2 passed / 2.7s：标签、登录焦点顺序、需求卡 Enter、Composer→发送焦点） |
+| `frontend/tests/e2e/test_layout.spec.ts` | PASS（2 passed / 3.3s：1440 三栏、1024 单列折叠、空态、错误态） |
 | `tests/contract/test_requirement_actions.py` | PASS（7 passed：确认不改核验、stale 409、撤回保留版本、status 拒绝 CONFIRMED、核验 403/201、确认不覆盖已核验） |
 | `tests/contract/test_conflicts_follow_ups.py` | PASS（6 passed：冲突列表/解决、stale 409、跟进列表、expected_status 409、未知冲突 404） |
 | DeepSeek 实模型（`deepseek-flash`） | PASS：分析 3 字段；E2E 4 字段 → 2 需求 → STAGE 报告；`llm_calls` 记录 2700→1989 tokens / 9.8s |
@@ -781,11 +782,19 @@ Task: "Implement frontend session list/history in frontend/src/features/sessions
   - Composer 可键盘聚焦，Tab 移动到“发送”按钮。
 - 结果：2 passed / 2.7s（系统 Edge）；前端与后端门禁全绿（后端 132 passed）。
 
+**已验证（本轮：T160 桌面布局审计）**
+
+- 新增 `frontend/tests/e2e/test_layout.spec.ts`（2 项）：
+  - 1440px 三栏（computed grid 3 tracks）→ 1024px 折叠为单列（1 track）；
+  - 新会话空态显示“还没有需求事项…”；
+  - 未知会话显示“加载失败”与“返回会话列表”。
+- 结果：2 passed / 3.3s（系统 Edge）；前端与后端门禁全绿（后端 132 passed）。
+
 **未验证 / 未覆盖**
 
-- T160 桌面布局审计（1024px 面板折叠、空/加载/错误态）未单独验收。
 - T152 的 100 用户写入负载（需 Mock/批准模型端点）。
 - 冻结 LLM 评测（T157）、T159 的管理员紧急访问缺口。
+- 迁移显式 DDL 拆分、T162 quickstart 实跑与 T166 最终签核。
 - T152 Locust 压测、T157 冻结 LLM 评测套件、T160–T161 完整桌面/无障碍审计与 Playwright 全套 E2E。
 - 迁移 0001–0005 的显式 DDL 拆分（当前方案见 README “已知限制”）。
 - T162 quickstart 实跑记录与 T166 最终门禁签核。
