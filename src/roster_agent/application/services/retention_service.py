@@ -74,6 +74,7 @@ class RetentionService:
         *,
         idempotency_key: str,
         request_id: str | None = None,
+        source_ip: str | None = None,
     ) -> DeletionRequestDto:
         self.authz.ensure_can_request_deletion(principal)
         existing = self.deletions.by_idempotency(principal.tenant_id, principal.user_id, idempotency_key)
@@ -97,6 +98,7 @@ class RetentionService:
             action="deletion.requested",
             resource_type="DELETION_REQUEST",
             resource_id=row.id,
+            source_ip=source_ip,
             request_id=request_id,
             after={
                 "resource_type": row.resource_type,
@@ -120,7 +122,12 @@ class RetentionService:
 
     # -- transitions ---------------------------------------------------------
     def approve(
-        self, principal: Principal, request_id: uuid.UUID, request: ApproveDeletionRequest
+        self,
+        principal: Principal,
+        request_id: uuid.UUID,
+        request: ApproveDeletionRequest,
+        *,
+        source_ip: str | None = None,
     ) -> DeletionRequestDto:
         row = self._locked(principal, request_id)
         self.authz.ensure_can_decide_deletion(principal, str(row.requested_by))
@@ -141,12 +148,18 @@ class RetentionService:
             action="deletion.approved",
             resource_type="DELETION_REQUEST",
             resource_id=row.id,
+            source_ip=source_ip,
             after={"approval_note": request.approval_note},
         )
         return self._dto(row)
 
     def reject(
-        self, principal: Principal, request_id: uuid.UUID, request: RejectDeletionRequest
+        self,
+        principal: Principal,
+        request_id: uuid.UUID,
+        request: RejectDeletionRequest,
+        *,
+        source_ip: str | None = None,
     ) -> DeletionRequestDto:
         row = self._locked(principal, request_id)
         self.authz.ensure_can_decide_deletion(principal, str(row.requested_by))
@@ -167,12 +180,18 @@ class RetentionService:
             action="deletion.rejected",
             resource_type="DELETION_REQUEST",
             resource_id=row.id,
+            source_ip=source_ip,
             after={"rejection_reason": request.rejection_reason},
         )
         return self._dto(row)
 
     def execute(
-        self, principal: Principal, request_id: uuid.UUID, request: ExecuteDeletionRequest
+        self,
+        principal: Principal,
+        request_id: uuid.UUID,
+        request: ExecuteDeletionRequest,
+        *,
+        source_ip: str | None = None,
     ) -> DeletionRequestDto:
         row = self._locked(principal, request_id)
         self.authz.ensure_can_decide_deletion(principal, str(row.requested_by))
@@ -204,6 +223,7 @@ class RetentionService:
             action="deletion.executed",
             resource_type="DELETION_REQUEST",
             resource_id=row.id,
+            source_ip=source_ip,
             result_status=outcome,
             after={"status": row.status, "result": row.result_json},
         )

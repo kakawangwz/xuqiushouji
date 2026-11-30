@@ -513,6 +513,7 @@ class RequirementService:
         request: PatchRequirementRequest,
         *,
         request_id: str | None = None,
+        source_ip: str | None = None,
     ) -> Requirement:
         requirement, session = self._load_for_write(principal, requirement_id)
         self._ensure_version(requirement, request.expected_version)
@@ -611,6 +612,7 @@ class RequirementService:
             resource_type="REQUIREMENT",
             resource_id=requirement.id,
             request_id=request_id,
+            source_ip=source_ip,
             before={"version_no": previous.version_no, "title": previous.title},
             after={"version_no": new_no, "title": title, "priority_status": priority_status},
         )
@@ -633,6 +635,7 @@ class RequirementService:
         request: ConfirmRequirementRequest,
         *,
         request_id: str | None = None,
+        source_ip: str | None = None,
     ) -> Requirement:
         requirement, session = self._load_for_write(principal, requirement_id)
         self._ensure_version(requirement, request.expected_version)
@@ -691,6 +694,7 @@ class RequirementService:
             resource_type="REQUIREMENT",
             resource_id=requirement.id,
             request_id=request_id,
+            source_ip=source_ip,
             before={"status": current_status.value, "authority_status": before_authority.value},
             after={"status": RequirementStatus.CONFIRMED.value, "version_no": version_no},
         )
@@ -713,6 +717,7 @@ class RequirementService:
         request: WithdrawRequirementRequest,
         *,
         request_id: str | None = None,
+        source_ip: str | None = None,
     ) -> Requirement:
         requirement, session = self._load_for_write(principal, requirement_id)
         self._ensure_version(requirement, request.expected_version)
@@ -740,6 +745,7 @@ class RequirementService:
             resource_type="REQUIREMENT",
             resource_id=requirement.id,
             request_id=request_id,
+            source_ip=source_ip,
             before={"status": current.value},
             after={"status": RequirementStatus.WITHDRAWN.value, "reason": request.reason},
         )
@@ -757,6 +763,7 @@ class RequirementService:
         request: StatusCommandRequest,
         *,
         request_id: str | None = None,
+        source_ip: str | None = None,
     ) -> Requirement:
         ensure_user_command_status(request.target_status)
         requirement, session = self._load_for_write(principal, requirement_id)
@@ -791,6 +798,7 @@ class RequirementService:
             resource_type="REQUIREMENT",
             resource_id=requirement.id,
             request_id=request_id,
+            source_ip=source_ip,
             before={"status": current.value},
             after={"status": request.target_status.value, "reason": request.reason},
         )
@@ -816,6 +824,7 @@ class RequirementService:
         request: AuthorityVerificationRequest,
         *,
         request_id: str | None = None,
+        source_ip: str | None = None,
     ) -> AuthorityVerification:
         self.authz.ensure_can_verify_authority(principal)
         requirement, session = self._load(principal, requirement_id)
@@ -849,6 +858,7 @@ class RequirementService:
                 resource_type="REQUIREMENT",
                 resource_id=requirement.id,
                 request_id=request_id,
+                source_ip=source_ip,
                 before={"authority_status": before},
                 after={
                     "authority_status": result,

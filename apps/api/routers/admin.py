@@ -36,6 +36,7 @@ def create_deletion_request(
         payload,
         idempotency_key=idempotency_key,
         request_id=request_id_of(request),
+        source_ip=request.client.host if request.client else None,
     )
 
 
@@ -48,18 +49,30 @@ def get_deletion_request(request_id: uuid.UUID, context: RequestContext = Depend
 def approve_deletion(
     request_id: uuid.UUID,
     payload: ApproveDeletionRequest,
+    request: Request,
     context: RequestContext = Depends(ctx),
 ) -> DeletionRequestDto:
-    return context.services.retention.approve(context.principal, request_id, payload)
+    return context.services.retention.approve(
+        context.principal,
+        request_id,
+        payload,
+        source_ip=request.client.host if request.client else None,
+    )
 
 
 @router.post("/deletions/{request_id}/reject", response_model=DeletionRequestDto)
 def reject_deletion(
     request_id: uuid.UUID,
     payload: RejectDeletionRequest,
+    request: Request,
     context: RequestContext = Depends(ctx),
 ) -> DeletionRequestDto:
-    return context.services.retention.reject(context.principal, request_id, payload)
+    return context.services.retention.reject(
+        context.principal,
+        request_id,
+        payload,
+        source_ip=request.client.host if request.client else None,
+    )
 
 
 @router.post(
@@ -70,6 +83,12 @@ def reject_deletion(
 def execute_deletion(
     request_id: uuid.UUID,
     payload: ExecuteDeletionRequest,
+    request: Request,
     context: RequestContext = Depends(ctx),
 ) -> DeletionRequestDto:
-    return context.services.retention.execute(context.principal, request_id, payload)
+    return context.services.retention.execute(
+        context.principal,
+        request_id,
+        payload,
+        source_ip=request.client.host if request.client else None,
+    )

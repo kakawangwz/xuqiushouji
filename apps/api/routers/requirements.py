@@ -79,7 +79,11 @@ def patch_requirement(
     context: RequestContext = Depends(ctx),
 ) -> RequirementDetailDto:
     context.services.requirement_service.update(
-        context.principal, requirement_id, payload, request_id=request_id_of(request)
+        context.principal,
+        requirement_id,
+        payload,
+        request_id=request_id_of(request),
+        source_ip=request.client.host if request.client else None,
     )
     return context.services.requirement_service.detail(context.principal, requirement_id)
 
@@ -92,7 +96,11 @@ def confirm_requirement(
     context: RequestContext = Depends(ctx),
 ) -> RequirementDetailDto:
     context.services.requirement_service.confirm(
-        context.principal, requirement_id, payload, request_id=request_id_of(request)
+        context.principal,
+        requirement_id,
+        payload,
+        request_id=request_id_of(request),
+        source_ip=request.client.host if request.client else None,
     )
     return context.services.requirement_service.detail(context.principal, requirement_id)
 
@@ -105,7 +113,11 @@ def withdraw_requirement(
     context: RequestContext = Depends(ctx),
 ) -> RequirementDetailDto:
     context.services.requirement_service.withdraw(
-        context.principal, requirement_id, payload, request_id=request_id_of(request)
+        context.principal,
+        requirement_id,
+        payload,
+        request_id=request_id_of(request),
+        source_ip=request.client.host if request.client else None,
     )
     return context.services.requirement_service.detail(context.principal, requirement_id)
 
@@ -118,7 +130,11 @@ def status_command(
     context: RequestContext = Depends(ctx),
 ) -> RequirementDetailDto:
     context.services.requirement_service.status_command(
-        context.principal, requirement_id, payload, request_id=request_id_of(request)
+        context.principal,
+        requirement_id,
+        payload,
+        request_id=request_id_of(request),
+        source_ip=request.client.host if request.client else None,
     )
     return context.services.requirement_service.detail(context.principal, requirement_id)
 
@@ -135,7 +151,11 @@ def add_authority_verification(
     context: RequestContext = Depends(ctx),
 ) -> AuthorityVerificationDto:
     row = context.services.authority.verify(
-        context.principal, requirement_id, payload, request_id=request_id_of(request)
+        context.principal,
+        requirement_id,
+        payload,
+        request_id=request_id_of(request),
+        source_ip=request.client.host if request.client else None,
     )
     return AuthorityVerificationDto(
         verification_id=str(row.id),

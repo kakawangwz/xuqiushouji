@@ -26,7 +26,8 @@ class AuthorityService:
         request: AuthorityVerificationRequest,
         *,
         request_id: str | None = None,
+        source_ip: str | None = None,
     ) -> AuthorityVerification:
         return self.requirements.add_authority_verification(
-            principal, requirement_id, request, request_id=request_id
+            principal, requirement_id, request, request_id=request_id, source_ip=source_ip
         )

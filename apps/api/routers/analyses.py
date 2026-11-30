@@ -5,7 +5,7 @@ from __future__ import annotations
 import uuid
 from typing import Any
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Request, status
 
 from apps.api.dependencies import RequestContext, ctx
 from roster_agent.application.dto.analysis_dto import (
@@ -31,9 +31,15 @@ def get_analysis(message_id: uuid.UUID, context: RequestContext = Depends(ctx)) 
 def correct_field(
     analysis_id: uuid.UUID,
     payload: CorrectionRequest,
+    request: Request,
     context: RequestContext = Depends(ctx),
 ) -> CorrectionResponse:
-    return context.services.analysis_correction.correct(context.principal, analysis_id, payload)
+    return context.services.analysis_correction.correct(
+        context.principal,
+        analysis_id,
+        payload,
+        source_ip=request.client.host if request.client else None,
+    )
 
 
 @router.post("/analyses/{analysis_id}/feedback", status_code=status.HTTP_201_CREATED)

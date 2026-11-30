@@ -54,6 +54,8 @@ class AnalysisCorrectionService:
         principal: Principal,
         analysis_id: uuid.UUID,
         request: CorrectionRequest,
+        *,
+        source_ip: str | None = None,
     ) -> CorrectionResponse:
         analysis = self.analyses.get(principal.tenant_id, analysis_id)
         if analysis is None:
@@ -106,6 +108,7 @@ class AnalysisCorrectionService:
                         )
                     ],
                 ),
+                source_ip=source_ip,
             )
             applied_requirement_id = str(patched.id)
             applied_version_no = patched.current_version
@@ -115,6 +118,7 @@ class AnalysisCorrectionService:
             action="analysis.correction",
             resource_type="ANALYSIS",
             resource_id=analysis.id,
+            source_ip=source_ip,
             after={
                 "correction_id": str(correction.id),
                 "extracted_field_id": str(field.id),

@@ -80,11 +80,16 @@ def test_confirm_and_correction_are_audited(
     )
     assert corrected.status_code == 201, corrected.text
 
-    confirm_rows = _audit(principal, action="requirement.confirmed")
-    correction_rows = _audit(principal, action="analysis.correction")
-    assert any(row.resource_id == requirement_id for row in confirm_rows)
+    confirm_rows = [row for row in _audit(principal, action="requirement.confirmed") if row.resource_id == requirement_id]
+    correction_rows = [
+        row
+        for row in _audit(principal, action="analysis.correction")
+        if row.resource_id == str(requirement["analysis_id"])
+    ]
+    assert confirm_rows, "confirmation must be audited"
     assert correction_rows, "field corrections must be audited"
     assert all(row.result_status == "SUCCESS" for row in confirm_rows + correction_rows)
+    assert all(row.source_ip for row in confirm_rows + correction_rows)
 
 
 def test_authority_verification_is_audited(
@@ -115,6 +120,7 @@ def test_authority_verification_is_audited(
     assert matching
     assert all(row.result_status == "SUCCESS" for row in matching)
     assert all(row.actor_user_id is not None for row in matching)
+    assert all(row.source_ip for row in matching)
 
 
 def test_report_generation_is_audited(
@@ -180,6 +186,7 @@ def test_controlled_deletion_chain_is_audited(
     actions = {row.action for row in rows}
     assert {"deletion.requested", "deletion.approved", "deletion.executed"} <= actions
     assert all(row.result_status == "SUCCESS" for row in rows)
+    assert all(row.source_ip for row in rows)
 
 
 def test_audit_result_status_values_are_controlled(principal_bundle) -> None:

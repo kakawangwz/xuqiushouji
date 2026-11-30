@@ -567,7 +567,7 @@ Task: "Implement frontend session list/history in frontend/src/features/sessions
 | `tests/integration/test_session_lock.py` | PASS（锁查询刷新陈旧计数，防 `message_order` 重复） |
 | `tests/integration/test_migrations.py` | PASS（3 passed：Alembic head、ORM metadata 无漂移、核心表存在） |
 | `tests/integration/test_rls.py` | PASS（8 passed：FORCE RLS、全局表无 RLS、fail-closed、跨租户插入拦截、参考表只读、组合外键） |
-| `tests/security/test_audit.py` | PASS（6 passed：登录/确认/纠正/制度核验/报告/删除链审计与 `result_status`；`source_ip` 仅登录/消息入口断言） |
+| `tests/security/test_audit.py` | PASS（6 passed：登录/确认/纠正/制度核验/报告/删除链审计与 `result_status`；`source_ip` 覆盖登录/确认/纠正/核验/删除链） |
 | `tests/fixtures/conflicts/high_risk_v1/` + `tests/unit/test_conflict_rules.py` | PASS（21 passed：六类 SC-006 高危冲突 + 4 个负例） |
 | `tests/contract/test_requirement_actions.py` | PASS（7 passed：确认不改核验、stale 409、撤回保留版本、status 拒绝 CONFIRMED、核验 403/201、确认不覆盖已核验） |
 | `tests/contract/test_conflicts_follow_ups.py` | PASS（6 passed：冲突列表/解决、stale 409、跟进列表、expected_status 409、未知冲突 404） |
@@ -671,12 +671,18 @@ Task: "Implement frontend session list/history in frontend/src/features/sessions
   - `result_status` 取值受控（SUCCESS/FAILURE/DENIED）且存在 SUCCESS。
 - 全量 `uv run pytest -q`：120 passed；`ruff` 0；`pyright` 0。
 
-**T159 未勾选的原因（缺口已报告，未擅自实现）**
+**已验证（本轮：审计 `source_ip` 透传）**
 
-1. **管理员紧急访问**：REST 契约与实现中均无对应端点，无法测试；需要先更新契约并确认方案。
-2. **`source_ip` 覆盖不完整**：登录与消息入口会把 `source_ip` 传入审计；需求确认/纠正/
-   制度核验/受控删除的路由当前未传 `source_ip`（审计行该列为 NULL），报告生成在 Worker
-   侧没有请求上下文。若要满足 T159 的完整措辞，需要把 `source_ip` 从路由透传到这些服务。
+- 需求 `PATCH`、确认、撤回、状态命令、制度核验，以及字段纠正、受控删除
+  请求/审批/驳回/执行的路由均把 `request.client.host` 透传到 `AuditService`。
+- `tests/security/test_audit.py` 现在断言确认、纠正、制度核验、删除链的审计行都有
+  `source_ip`；报告生成在 Worker 侧没有请求上下文，保持 NULL（按设计）。
+- 全量 `uv run pytest -q`：132 passed；`ruff` 0；`pyright` 0。
+
+**T159 未勾选的原因（仅剩一个缺口）**
+
+- **管理员紧急访问**：REST 契约与实现中均无对应端点，无法测试；
+  需要先更新契约并确认方案后再实现。
 
 **已验证（本轮：SC-006 冻结高危冲突集）**
 
