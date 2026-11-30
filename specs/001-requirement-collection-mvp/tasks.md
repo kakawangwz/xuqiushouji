@@ -230,7 +230,7 @@
 
 ### Tests for User Story 5
 
-- [ ] T112 [P] [US5] Create the frozen high-risk conflict fixture set (value, timing, role, hard/soft, cross-scope, continuous night/rest) in `tests/fixtures/conflicts/high_risk_v1/` and unit tests for deterministic conflict rules in `tests/unit/test_conflict_rules.py` per SC-006
+- [x] T112 [P] [US5] Create the frozen high-risk conflict fixture set (value, timing, role, hard/soft, cross-scope, continuous night/rest) in `tests/fixtures/conflicts/high_risk_v1/` and unit tests for deterministic conflict rules in `tests/unit/test_conflict_rules.py` per SC-006
 - [ ] T113 [P] [US5] Integration test for conflict create/resolve and follow-up creation in `tests/integration/test_us5_conflicts.py`
 - [x] T114 [P] [US5] Contract tests for conflicts list/resolve in `tests/contract/test_conflicts.py`（已由 `tests/contract/test_conflicts_follow_ups.py` 覆盖，含 follow-ups）
 - [ ] T115 [P] [US5] Playwright E2E for conflict card and resolution in `tests/e2e/test_us5_conflicts.spec.ts`
@@ -568,6 +568,7 @@ Task: "Implement frontend session list/history in frontend/src/features/sessions
 | `tests/integration/test_migrations.py` | PASS（3 passed：Alembic head、ORM metadata 无漂移、核心表存在） |
 | `tests/integration/test_rls.py` | PASS（8 passed：FORCE RLS、全局表无 RLS、fail-closed、跨租户插入拦截、参考表只读、组合外键） |
 | `tests/security/test_audit.py` | PASS（6 passed：登录/确认/纠正/制度核验/报告/删除链审计与 `result_status`；`source_ip` 仅登录/消息入口断言） |
+| `tests/fixtures/conflicts/high_risk_v1/` + `tests/unit/test_conflict_rules.py` | PASS（21 passed：六类 SC-006 高危冲突 + 4 个负例） |
 | `tests/contract/test_requirement_actions.py` | PASS（7 passed：确认不改核验、stale 409、撤回保留版本、status 拒绝 CONFIRMED、核验 403/201、确认不覆盖已核验） |
 | `tests/contract/test_conflicts_follow_ups.py` | PASS（6 passed：冲突列表/解决、stale 409、跟进列表、expected_status 409、未知冲突 404） |
 | DeepSeek 实模型（`deepseek-flash`） | PASS：分析 3 字段；E2E 4 字段 → 2 需求 → STAGE 报告；`llm_calls` 记录 2700→1989 tokens / 9.8s |
@@ -676,6 +677,19 @@ Task: "Implement frontend session list/history in frontend/src/features/sessions
 2. **`source_ip` 覆盖不完整**：登录与消息入口会把 `source_ip` 传入审计；需求确认/纠正/
    制度核验/受控删除的路由当前未传 `source_ip`（审计行该列为 NULL），报告生成在 Worker
    侧没有请求上下文。若要满足 T159 的完整措辞，需要把 `source_ip` 从路由透传到这些服务。
+
+**已验证（本轮：SC-006 冻结高危冲突集）**
+
+- 新增 `tests/fixtures/conflicts/high_risk_v1/cases.json`（冻结于 2026-11-30）：
+  - 同范围最低人数 2 vs 3（HARD）→ `R1_VALUE_CONFLICT_HARD` / HIGH；
+  - 同班次开始时间 20:00 vs 21:00 → `R2_SHIFT_TIME_CONTRADICTION` / HIGH；
+  - 审批角色 护士长 vs 科主任 → `R3_APPROVER_ROLE_CONFLICT` / HIGH；
+  - HARD 2 vs SOFT 3 → `R4_HARD_SOFT_SEVERITY` / MEDIUM；
+  - 院级 2 vs 院区+病区 3 → `R5_CROSS_SCOPE_OVERRIDE` / MEDIUM；
+  - 班次时长 12h vs 最小休息 11h → `R6_REST_BETWEEN_SHIFTS_IMPOSSIBLE` / HIGH；
+  - 4 个负例：有效期不重叠、同一需求历史、相同值、非前缀的不同范围 → 不产生冲突。
+- 参数化测试断言 `rule_code`、`conflict_type`、`impact_level`；另断言冻结集覆盖全部六类 SC-006 场景。
+- 全量 `uv run pytest -q`：132 passed；`ruff` 0；`pyright` 0。
 
 **未验证 / 未覆盖**
 

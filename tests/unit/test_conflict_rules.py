@@ -2,10 +2,25 @@
 
 from __future__ import annotations
 
+import json
 from datetime import date
+from pathlib import Path
+
+import pytest
 
 from roster_agent.domain.conflict.rules import ConflictCandidate, detect_conflicts
 from roster_agent.domain.enums import ConflictType, ConstraintType, DimensionCode, ImpactLevel
+
+FIXTURE = Path(__file__).resolve().parents[1] / "fixtures" / "conflicts" / "high_risk_v1" / "cases.json"
+
+SC006_CATEGORIES = {
+    "VALUE",
+    "TIMING",
+    "ROLE",
+    "HARD_SOFT",
+    "CROSS_SCOPE",
+    "NIGHT_REST",
+}
 
 
 def candidate(
@@ -139,3 +154,49 @@ def test_shift_longer_than_min_rest_is_impossible() -> None:
     assert len(hits) == 1
     assert hits[0].rule_code == "R6_REST_BETWEEN_SHIFTS_IMPOSSIBLE"
     assert hits[0].impact_level is ImpactLevel.HIGH
+
+
+def _load_fixture() -> dict:
+    return json.loads(FIXTURE.read_text(encoding="utf-8"))
+
+
+def _candidate_from(payload: dict) -> ConflictCandidate:
+    effective_from = payload.get("effective_from")
+    effective_to = payload.get("effective_to")
+    return ConflictCandidate(
+        requirement_id=str(payload["requirement_id"]),
+        version_no=int(payload.get("version_no", 1)),
+        dimension_code=DimensionCode(payload["dimension_code"]),
+        field_code=str(payload["field_code"]),
+        normalized_value=payload["normalized_value"],
+        scope={str(key): str(value) for key, value in payload.get("scope", {}).items()},
+        effective_from=date.fromisoformat(effective_from) if effective_from else None,
+        effective_to=date.fromisoformat(effective_to) if effective_to else None,
+        constraint_type=ConstraintType(payload.get("constraint_type", "UNDETERMINED")),
+        evidence_id=payload.get("evidence_id"),
+    )
+
+
+_FIXTURE_DATA = _load_fixture()
+_CASES = _FIXTURE_DATA["cases"]
+
+
+@pytest.mark.parametrize("case", _CASES, ids=[case["id"] for case in _CASES])
+def test_frozen_high_risk_conflict_set(case: dict) -> None:
+    hits = detect_conflicts(
+        _candidate_from(case["candidate"]),
+        tuple(_candidate_from(item) for item in case["existing"]),
+    )
+    observed = [(hit.rule_code, hit.conflict_type.value, hit.impact_level.value) for hit in hits]
+    expected = [(item["rule_code"], item["conflict_type"], item["impact_level"]) for item in case["expected"]]
+    assert observed == expected, f"{case['id']}: expected {expected}, observed {observed}"
+
+
+def test_frozen_set_covers_all_sc006_categories() -> None:
+    categories = {case["sc006_category"] for case in _CASES}
+    assert categories >= SC006_CATEGORIES
+
+
+def test_fixture_set_is_frozen() -> None:
+    assert _FIXTURE_DATA["fixture_set"] == "high_risk_v1"
+    assert _CASES, "frozen set must not be empty"

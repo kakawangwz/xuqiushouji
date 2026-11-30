@@ -1,0 +1,253 @@
+{
+  "fixture_set": "high_risk_v1",
+  "frozen_at": "2026-11-30",
+  "description": "Frozen SC-006 high-risk conflict cases: value, timing, role, hard/soft, cross-scope, continuous night/rest, plus negative controls.",
+  "cases": [
+    {
+      "id": "HR-01-VALUE",
+      "sc006_category": "VALUE",
+      "candidate": {
+        "requirement_id": "req-a",
+        "dimension_code": "STAFFING_COVERAGE",
+        "field_code": "minimum_staff",
+        "normalized_value": 2,
+        "scope": {"org_unit_code": "WARD_GENERAL", "shift_code": "NIGHT"},
+        "constraint_type": "HARD"
+      },
+      "existing": [
+        {
+          "requirement_id": "req-b",
+          "dimension_code": "STAFFING_COVERAGE",
+          "field_code": "minimum_staff",
+          "normalized_value": 3,
+          "scope": {"org_unit_code": "WARD_GENERAL", "shift_code": "NIGHT"},
+          "constraint_type": "HARD"
+        }
+      ],
+      "expected": [
+        {"rule_code": "R1_VALUE_CONFLICT_HARD", "conflict_type": "VALUE_CONFLICT", "impact_level": "HIGH"}
+      ]
+    },
+    {
+      "id": "HR-02-TIMING",
+      "sc006_category": "TIMING",
+      "candidate": {
+        "requirement_id": "req-a",
+        "dimension_code": "SCHEDULE_CYCLE_SHIFTS",
+        "field_code": "shift_start_time",
+        "normalized_value": "20:00",
+        "scope": {"org_unit_code": "WARD_GENERAL", "shift_code": "NIGHT"},
+        "constraint_type": "HARD"
+      },
+      "existing": [
+        {
+          "requirement_id": "req-b",
+          "dimension_code": "SCHEDULE_CYCLE_SHIFTS",
+          "field_code": "shift_start_time",
+          "normalized_value": "21:00",
+          "scope": {"org_unit_code": "WARD_GENERAL", "shift_code": "NIGHT"},
+          "constraint_type": "HARD"
+        }
+      ],
+      "expected": [
+        {"rule_code": "R2_SHIFT_TIME_CONTRADICTION", "conflict_type": "TIMING_CONFLICT", "impact_level": "HIGH"}
+      ]
+    },
+    {
+      "id": "HR-03-ROLE",
+      "sc006_category": "ROLE",
+      "candidate": {
+        "requirement_id": "req-a",
+        "dimension_code": "ROLES_DECISION",
+        "field_code": "approver_role",
+        "normalized_value": "护士长",
+        "scope": {"org_unit_code": "WARD_GENERAL"},
+        "constraint_type": "HARD"
+      },
+      "existing": [
+        {
+          "requirement_id": "req-b",
+          "dimension_code": "ROLES_DECISION",
+          "field_code": "approver_role",
+          "normalized_value": "科主任",
+          "scope": {"org_unit_code": "WARD_GENERAL"},
+          "constraint_type": "HARD"
+        }
+      ],
+      "expected": [
+        {"rule_code": "R3_APPROVER_ROLE_CONFLICT", "conflict_type": "ROLE_CONFLICT", "impact_level": "HIGH"}
+      ]
+    },
+    {
+      "id": "HR-04-HARD-SOFT",
+      "sc006_category": "HARD_SOFT",
+      "candidate": {
+        "requirement_id": "req-a",
+        "dimension_code": "STAFFING_COVERAGE",
+        "field_code": "minimum_staff",
+        "normalized_value": 2,
+        "scope": {"org_unit_code": "WARD_GENERAL", "shift_code": "NIGHT"},
+        "constraint_type": "HARD"
+      },
+      "existing": [
+        {
+          "requirement_id": "req-b",
+          "dimension_code": "STAFFING_COVERAGE",
+          "field_code": "minimum_staff",
+          "normalized_value": 3,
+          "scope": {"org_unit_code": "WARD_GENERAL", "shift_code": "NIGHT"},
+          "constraint_type": "SOFT"
+        }
+      ],
+      "expected": [
+        {"rule_code": "R4_HARD_SOFT_SEVERITY", "conflict_type": "SEVERITY_CONFLICT", "impact_level": "MEDIUM"}
+      ]
+    },
+    {
+      "id": "HR-05-CROSS-SCOPE",
+      "sc006_category": "CROSS_SCOPE",
+      "candidate": {
+        "requirement_id": "req-a",
+        "dimension_code": "STAFFING_COVERAGE",
+        "field_code": "minimum_staff",
+        "normalized_value": 2,
+        "scope": {"hospital_code": "H1"},
+        "constraint_type": "HARD"
+      },
+      "existing": [
+        {
+          "requirement_id": "req-b",
+          "dimension_code": "STAFFING_COVERAGE",
+          "field_code": "minimum_staff",
+          "normalized_value": 3,
+          "scope": {"hospital_code": "H1", "org_unit_code": "ICU"},
+          "constraint_type": "HARD"
+        }
+      ],
+      "expected": [
+        {"rule_code": "R5_CROSS_SCOPE_OVERRIDE", "conflict_type": "VALUE_CONFLICT", "impact_level": "MEDIUM"}
+      ]
+    },
+    {
+      "id": "HR-06-NIGHT-REST",
+      "sc006_category": "NIGHT_REST",
+      "candidate": {
+        "requirement_id": "req-a",
+        "dimension_code": "SCHEDULE_CYCLE_SHIFTS",
+        "field_code": "shift_duration_hours",
+        "normalized_value": 12,
+        "scope": {"org_unit_code": "WARD_GENERAL"},
+        "constraint_type": "HARD"
+      },
+      "existing": [
+        {
+          "requirement_id": "req-b",
+          "dimension_code": "HARD_CONSTRAINTS",
+          "field_code": "min_rest_hours",
+          "normalized_value": 11,
+          "scope": {"org_unit_code": "WARD_GENERAL"},
+          "constraint_type": "HARD"
+        }
+      ],
+      "expected": [
+        {"rule_code": "R6_REST_BETWEEN_SHIFTS_IMPOSSIBLE", "conflict_type": "TIMING_CONFLICT", "impact_level": "HIGH"}
+      ]
+    },
+    {
+      "id": "NEG-01-NON-OVERLAPPING-PERIODS",
+      "sc006_category": "NEGATIVE",
+      "candidate": {
+        "requirement_id": "req-a",
+        "dimension_code": "STAFFING_COVERAGE",
+        "field_code": "minimum_staff",
+        "normalized_value": 2,
+        "scope": {"org_unit_code": "WARD_GENERAL", "shift_code": "NIGHT"},
+        "constraint_type": "HARD",
+        "effective_from": "2026-01-01",
+        "effective_to": "2026-06-30"
+      },
+      "existing": [
+        {
+          "requirement_id": "req-b",
+          "dimension_code": "STAFFING_COVERAGE",
+          "field_code": "minimum_staff",
+          "normalized_value": 3,
+          "scope": {"org_unit_code": "WARD_GENERAL", "shift_code": "NIGHT"},
+          "constraint_type": "HARD",
+          "effective_from": "2026-07-01",
+          "effective_to": "2026-12-31"
+        }
+      ],
+      "expected": []
+    },
+    {
+      "id": "NEG-02-SAME-REQUIREMENT",
+      "sc006_category": "NEGATIVE",
+      "candidate": {
+        "requirement_id": "req-a",
+        "dimension_code": "STAFFING_COVERAGE",
+        "field_code": "minimum_staff",
+        "normalized_value": 2,
+        "scope": {"org_unit_code": "WARD_GENERAL", "shift_code": "NIGHT"},
+        "constraint_type": "HARD"
+      },
+      "existing": [
+        {
+          "requirement_id": "req-a",
+          "dimension_code": "STAFFING_COVERAGE",
+          "field_code": "minimum_staff",
+          "normalized_value": 3,
+          "scope": {"org_unit_code": "WARD_GENERAL", "shift_code": "NIGHT"},
+          "constraint_type": "HARD"
+        }
+      ],
+      "expected": []
+    },
+    {
+      "id": "NEG-03-SAME-VALUE",
+      "sc006_category": "NEGATIVE",
+      "candidate": {
+        "requirement_id": "req-a",
+        "dimension_code": "STAFFING_COVERAGE",
+        "field_code": "minimum_staff",
+        "normalized_value": 3,
+        "scope": {"org_unit_code": "WARD_GENERAL", "shift_code": "NIGHT"},
+        "constraint_type": "HARD"
+      },
+      "existing": [
+        {
+          "requirement_id": "req-b",
+          "dimension_code": "STAFFING_COVERAGE",
+          "field_code": "minimum_staff",
+          "normalized_value": 3,
+          "scope": {"org_unit_code": "WARD_GENERAL", "shift_code": "NIGHT"},
+          "constraint_type": "HARD"
+        }
+      ],
+      "expected": []
+    },
+    {
+      "id": "NEG-04-DIFFERENT-SCOPE",
+      "sc006_category": "NEGATIVE",
+      "candidate": {
+        "requirement_id": "req-a",
+        "dimension_code": "STAFFING_COVERAGE",
+        "field_code": "minimum_staff",
+        "normalized_value": 2,
+        "scope": {"org_unit_code": "WARD_GENERAL"},
+        "constraint_type": "HARD"
+      },
+      "existing": [
+        {
+          "requirement_id": "req-b",
+          "dimension_code": "STAFFING_COVERAGE",
+          "field_code": "minimum_staff",
+          "normalized_value": 3,
+          "scope": {"org_unit_code": "ICU"},
+          "constraint_type": "HARD"
+        }
+      ],
+      "expected": []
+    }
+  ]
+}
