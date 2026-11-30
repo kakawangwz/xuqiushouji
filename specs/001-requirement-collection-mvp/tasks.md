@@ -560,7 +560,8 @@ Task: "Implement frontend session list/history in frontend/src/features/sessions
 | 端到端冒烟（API + Worker + Mock LLM） | PASS：消息 COMPLETED → 4 个字段 → 2 条需求（TO_CONFIRM/TO_VERIFY）→ STAGE 报告 V1 |
 | 确认 / 核验 / 报告不可变冒烟 | PASS：确认后 authority 仍 TO_VERIFY；业务用户核验 403；核验人 201；报告 V1 content_hash 不变 |
 | `uv run pytest tests/integration -q` | PASS（真实 PostgreSQL + Mock LLM：会话/消息/Worker/证据/`llm_calls`/报告/RLS） |
-| `uv run pytest tests/contract -q` | PASS（8 passed：会话/消息幂等、400/401/404/409 错误契约） |
+| `uv run pytest tests/contract -q` | PASS（15 passed：会话/消息 8 + 需求动作 7） |
+| `tests/contract/test_requirement_actions.py` | PASS（7 passed：确认不改核验、stale 409、撤回保留版本、status 拒绝 CONFIRMED、核验 403/201、确认不覆盖已核验） |
 | DeepSeek 实模型（`deepseek-flash`） | PASS：分析 3 字段；E2E 4 字段 → 2 需求 → STAGE 报告；`llm_calls` 记录 2700→1989 tokens / 9.8s |
 
 本轮修复的实质缺陷：
@@ -582,10 +583,28 @@ Task: "Implement frontend session list/history in frontend/src/features/sessions
 
 ### 未完成 / 需后续补齐
 
-- `tests/contract` 已覆盖会话/消息（`tests/contract/test_sessions_messages.py`，8 项）；
-  需求确认/撤回/制度核验、冲突、报告与受控删除的契约测试待补。
+- `tests/contract` 已覆盖会话/消息（8 项）与需求确认/撤回/状态命令/制度核验（7 项）；
+  需求版本列表与分析纠正、冲突/跟进、报告/受控删除的契约测试待补（T068 仍为部分完成）。
 - `tests/integration` 已有 Worker 主链路用例（`tests/integration/test_worker_pipeline.py`）。
 - Playwright 全套 E2E、Locust 压测、冻结 LLM 评测与无障碍审计待补。
+
+### 契约测试进度（2026-11-30）
+
+**已验证（实跑通过）**
+
+- 第 1 批需求动作契约（7 项，`tests/contract/test_requirement_actions.py`）：
+  - 确认后 `status=CONFIRMED` 且 `authority_status` 保持 `TO_VERIFY`；
+  - 过期 `expected_version` 返回 409 `VERSION_CONFLICT`；
+  - 撤回后详情仍可查、版本链保留、默认列表排除已撤回项；
+  - `POST /status` 目标 `CONFIRMED` 返回 422 `DOMAIN_VALIDATION_FAILED`；
+  - 业务用户制度核验 403 `FORBIDDEN`；`POLICY_VERIFIER` 核验 201；
+  - 已核验需求再确认不会覆盖 `AUTHORIZED_VERIFIED`。
+- 全量 `uv run pytest -q`：78 passed；`ruff` 0；`pyright` 0。
+
+**未验证 / 未覆盖**
+
+- T068 的 `versions` 与 `corrections` 契约未覆盖，故 T068 不勾选。
+- 冲突/跟进、报告/受控删除的契约测试留待第 2、3 批。
 - T152 Locust 压测、T157 冻结 LLM 评测套件、T160–T161 完整桌面/无障碍审计与 Playwright 全套 E2E。
 - 迁移 0001–0005 的显式 DDL 拆分（当前方案见 README “已知限制”）。
 - T162 quickstart 实跑记录与 T166 最终门禁签核。

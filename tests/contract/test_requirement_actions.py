@@ -1,0 +1,176 @@
+"""Contract: requirement confirm / withdraw / status / authority verification."""
+
+from __future__ import annotations
+
+import pytest
+from fastapi.testclient import TestClient
+
+pytestmark = pytest.mark.contract
+
+BASE = "/api/v1"
+
+
+def _detail(client: TestClient, headers: dict[str, str], requirement_id: str) -> dict:
+    response = client.get(f"{BASE}/requirements/{requirement_id}", headers=headers)
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+def _confirm(client: TestClient, headers: dict[str, str], requirement_id: str, version: int):
+    return client.post(
+        f"{BASE}/requirements/{requirement_id}/confirm",
+        headers=headers,
+        json={
+            "expected_version": version,
+            "confirmation_method": "WEB_BUTTON",
+            "confirmation_note": "契约测试确认",
+        },
+    )
+
+
+def _verify(client: TestClient, headers: dict[str, str], requirement_id: str, version: int):
+    return client.post(
+        f"{BASE}/requirements/{requirement_id}/authority-verifications",
+        headers=headers,
+        json={
+            "version_no": version,
+            "source_reference": {
+                "title": "护理部排班管理制度",
+                "document_no": "HLB-2026-014",
+                "version": "V2",
+                "clause": "第 5.2 条",
+            },
+            "verification_result": "AUTHORIZED_VERIFIED",
+            "note": "契约测试核验",
+        },
+    )
+
+
+def test_confirm_sets_status_but_not_authority(
+    api_client: TestClient, business_headers: dict[str, str], requirement_factory
+) -> None:
+    requirement = requirement_factory()
+    response = _confirm(
+        api_client,
+        business_headers,
+        str(requirement["requirement_id"]),
+        int(requirement["version_no"]),
+    )
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["status"] == "CONFIRMED"
+    assert body["authority_status"] == requirement["authority_status"] == "TO_VERIFY"
+
+
+def test_confirm_with_stale_version_returns_409(
+    api_client: TestClient, business_headers: dict[str, str], requirement_factory
+) -> None:
+    requirement = requirement_factory()
+    requirement_id = str(requirement["requirement_id"])
+    patched = api_client.patch(
+        f"{BASE}/requirements/{requirement_id}",
+        headers=business_headers,
+        json={
+            "expected_version": int(requirement["version_no"]),
+            "title": "契约测试-改名",
+            "change_reason": "契约测试制造新版本",
+        },
+    )
+    assert patched.status_code == 200, patched.text
+    stale = _confirm(
+        api_client,
+        business_headers,
+        requirement_id,
+        int(requirement["version_no"]),
+    )
+    assert stale.status_code == 409
+    assert stale.json()["code"] == "VERSION_CONFLICT"
+
+
+def test_withdraw_keeps_history_and_default_list_excludes_it(
+    api_client: TestClient, business_headers: dict[str, str], requirement_factory
+) -> None:
+    requirement = requirement_factory()
+    requirement_id = str(requirement["requirement_id"])
+    response = api_client.post(
+        f"{BASE}/requirements/{requirement_id}/withdraw",
+        headers=business_headers,
+        json={
+            "expected_version": int(requirement["version_no"]),
+            "reason": "契约测试撤回",
+        },
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["status"] == "WITHDRAWN"
+    detail = _detail(api_client, business_headers, requirement_id)
+    assert detail["status"] == "WITHDRAWN"
+    assert detail["versions"], "withdrawal must preserve the version chain"
+    listed = api_client.get(
+        f"{BASE}/sessions/{requirement['session_id']}/requirements",
+        headers=business_headers,
+    )
+    assert listed.status_code == 200, listed.text
+    assert all(item["requirement_id"] != requirement_id for item in listed.json()["items"]), (
+        "withdrawn requirements must not appear in the default list"
+    )
+
+
+def test_status_command_rejects_confirm_target(
+    api_client: TestClient, business_headers: dict[str, str], requirement_factory
+) -> None:
+    requirement = requirement_factory()
+    response = api_client.post(
+        f"{BASE}/requirements/{requirement['requirement_id']}/status",
+        headers=business_headers,
+        json={
+            "expected_version": int(requirement["version_no"]),
+            "target_status": "CONFIRMED",
+            "reason": "契约测试",
+        },
+    )
+    assert response.status_code == 422
+    assert response.json()["code"] == "DOMAIN_VALIDATION_FAILED"
+
+
+def test_business_user_cannot_verify_authority(
+    api_client: TestClient, business_headers: dict[str, str], requirement_factory
+) -> None:
+    requirement = requirement_factory()
+    response = _verify(
+        api_client,
+        business_headers,
+        str(requirement["requirement_id"]),
+        int(requirement["version_no"]),
+    )
+    assert response.status_code == 403
+    assert response.json()["code"] == "FORBIDDEN"
+
+
+def test_policy_verifier_can_verify_authority(
+    api_client: TestClient, policy_headers: dict[str, str], requirement_factory
+) -> None:
+    requirement = requirement_factory()
+    requirement_id = str(requirement["requirement_id"])
+    response = _verify(api_client, policy_headers, requirement_id, int(requirement["version_no"]))
+    assert response.status_code == 201, response.text
+    assert response.json()["verification_result"] == "AUTHORIZED_VERIFIED"
+    detail = _detail(api_client, policy_headers, requirement_id)
+    assert detail["authority_status"] == "AUTHORIZED_VERIFIED"
+
+
+def test_confirmation_does_not_overwrite_verified_authority(
+    api_client: TestClient,
+    business_headers: dict[str, str],
+    policy_headers: dict[str, str],
+    requirement_factory,
+) -> None:
+    requirement = requirement_factory()
+    requirement_id = str(requirement["requirement_id"])
+    version = int(requirement["version_no"])
+    verified = _verify(api_client, policy_headers, requirement_id, version)
+    assert verified.status_code == 201, verified.text
+    confirmed = _confirm(api_client, business_headers, requirement_id, version)
+    assert confirmed.status_code == 200, confirmed.text
+    body = confirmed.json()
+    assert body["status"] == "CONFIRMED"
+    assert body["authority_status"] == "AUTHORIZED_VERIFIED"
