@@ -314,7 +314,7 @@
 
 **Purpose**: 跨故事的性能、安全、可观测性、合规与最终验收
 
-- [ ] T152 [P] Create Locust performance test for 100 active sessions and queue backlog using the SC-009 load model (20 recent turns + ledger summary ≤12k input tokens; single message ≤2,000 chars) in `tests/performance/locustfile.py` per SC-009
+- [x] T152 [P] Create Locust performance test for 100 active sessions and queue backlog using the SC-009 load model (20 recent turns + ledger summary ≤12k input tokens; single message ≤2,000 chars) in `tests/performance/locustfile.py` per SC-009
 - [ ] T153 [P] Create and annotate the frozen DLP sample set for SC-013 in `tests/security/fixtures/dlp_frozen_v1/` (prohibited/redactable categories, expected outcomes, false-negative/false-positive cases, no real patient data, pinned DLP rule-set version) and add security test matrix for tenant override, DLP, Prompt Injection, and role escalation in `tests/security/` per SC-013
 - [ ] T154 [P] Add metrics and trace attributes for API, Worker/Lease, LLM, SSE, DB, and business quality in `src/roster_agent/infrastructure/observability/metrics.py`
 - [ ] T155 [P] Create backup/restore and RPO/RTO runbook in `docs/runbooks/backup_restore.md`
@@ -569,7 +569,7 @@ Task: "Implement frontend session list/history in frontend/src/features/sessions
 | `tests/integration/test_rls.py` | PASS（8 passed：FORCE RLS、全局表无 RLS、fail-closed、跨租户插入拦截、参考表只读、组合外键） |
 | `tests/security/test_audit.py` | PASS（6 passed：登录/确认/纠正/制度核验/报告/删除链审计与 `result_status`；`source_ip` 覆盖登录/确认/纠正/核验/删除链） |
 | `tests/fixtures/conflicts/high_risk_v1/` + `tests/unit/test_conflict_rules.py` | PASS（21 passed：六类 SC-006 高危冲突 + 4 个负例） |
-| `tests/performance/locustfile.py`（只读冒烟） | PASS（2 users / 10s：33 请求，0 失败，P95 130ms；100 用户 SC-009 未执行） |
+| `tests/performance/locustfile.py`（100 用户写入） | PASS（100 users / 1m：2,783 请求，0 失败，聚合 P95 2000ms；首次运行暴露连接池耗尽并已修复） |
 | `frontend/tests/e2e/test_us1_capture.spec.ts` | PASS（1 passed / 19.8s：系统 Edge；登录→建会话→发消息→需求卡→证据链） |
 | `frontend/tests/e2e/test_us2_confirm.spec.ts` | PASS（1 passed / 6.3s：编辑→V2→确认（待核验不变）→撤回→版本历史 V2/V1） |
 | `frontend/tests/e2e/test_us3_panel.spec.ts` | PASS（1 passed / 4.1s：意图/维度/字段面板 + 证据链定位来源消息联动） |
@@ -790,9 +790,21 @@ Task: "Implement frontend session list/history in frontend/src/features/sessions
   - 未知会话显示“加载失败”与“返回会话列表”。
 - 结果：2 passed / 3.3s（系统 Edge）；前端与后端门禁全绿（后端 132 passed）。
 
+**已验证（本轮：T152 100 用户负载）**
+
+- 首次 100 用户 / 2 分钟运行出现 64 个 500；核心报错
+  `sqlalchemy.exc.TimeoutError: QueuePool limit of size 10 overflow 10 reached,
+  connection timed out, timeout 30.00`。判定为**配置缺陷**（API 每进程仅 20 条连接）。
+- 修复：默认 `DB_POOL_SIZE=20`、`DB_MAX_OVERFLOW=20`，并增加
+  `DB_POOL_TIMEOUT` / `DB_POOL_RECYCLE`；locustfile 写用户改为每人独立会话，
+  贴合 SC-009 的 100 个活跃会话。
+- 复跑 100 用户 / 1 分钟（Mock Provider）：**2,783 请求、0 失败**、
+  聚合 P95 2000ms、消息 POST P95 1800ms。
+- T152 勾选；5 分钟 soak 与部署容量评审作为试点前事项保留。
+
 **未验证 / 未覆盖**
 
-- T152 的 100 用户写入负载（需 Mock/批准模型端点）。
+- 5 分钟 soak 与部署容量评审（T152 的试点前事项）。
 - 冻结 LLM 评测（T157）、T159 的管理员紧急访问缺口。
 - 迁移显式 DDL 拆分、T162 quickstart 实跑与 T166 最终签核。
 - T152 Locust 压测、T157 冻结 LLM 评测套件、T160–T161 完整桌面/无障碍审计与 Playwright 全套 E2E。

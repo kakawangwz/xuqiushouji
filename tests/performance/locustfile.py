@@ -41,10 +41,9 @@ class RosterUser(HttpUser):
                 return
             self.headers = {"Authorization": f"Bearer {response.json()['access_token']}"}
 
-        listed = self.client.get(f"{BASE}/sessions", headers=self.headers, name="GET /sessions")
-        items = listed.json().get("items", []) if listed.status_code == 200 else []
-        self.session_id = items[0]["session_id"] if items else None
-        if self.session_id is None and ENABLE_WRITES:
+        self.session_id: str | None = None
+        if ENABLE_WRITES:
+            # SC-009 models 100 concurrent *active sessions*: one per user.
             created = self.client.post(
                 f"{BASE}/sessions",
                 headers={**self.headers, "Idempotency-Key": str(uuid.uuid4())},
@@ -58,6 +57,11 @@ class RosterUser(HttpUser):
             )
             if created.status_code == 201:
                 self.session_id = created.json().get("session_id")
+            return
+
+        listed = self.client.get(f"{BASE}/sessions", headers=self.headers, name="GET /sessions")
+        items = listed.json().get("items", []) if listed.status_code == 200 else []
+        self.session_id = items[0]["session_id"] if items else None
 
     @task(5)
     def list_sessions(self) -> None:

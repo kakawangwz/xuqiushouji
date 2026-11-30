@@ -27,8 +27,13 @@ class Settings(BaseSettings):
 
     database_url: str = "postgresql+psycopg://app_runtime:change-me-runtime@localhost:5432/roster"
     migration_database_url: str = "postgresql+psycopg://app_migrator:change-me-migrator@localhost:5432/roster"
-    db_pool_size: int = 10
-    db_max_overflow: int = 10
+    #: 20 + 20 per process covers 100 concurrent requests with short units of
+    #: work while staying under PostgreSQL's default max_connections when the
+    #: API and one worker run side by side (40 + 40).
+    db_pool_size: int = 20
+    db_max_overflow: int = 20
+    db_pool_timeout: float = 30.0
+    db_pool_recycle: int = 1800
     db_echo: bool = False
 
     redis_url: str = "redis://localhost:6379/0"
