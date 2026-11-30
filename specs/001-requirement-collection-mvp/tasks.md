@@ -263,7 +263,7 @@
 
 - [ ] T127 [P] [US6] Unit tests for snapshot builder, hashes, and Markdown content in `tests/unit/test_report_snapshot.py`
 - [ ] T128 [P] [US6] Integration test for report immutability, input barrier, and versioning in `tests/integration/test_us6_reports.py`
-- [ ] T129 [P] [US6] Contract tests for report create/get/markdown in `tests/contract/test_reports.py`
+- [x] T129 [P] [US6] Contract tests for report create/get/markdown in `tests/contract/test_reports.py`
 - [ ] T130 [P] [US6] Playwright E2E for report preview, copy, and version list in `tests/e2e/test_us6_report.spec.ts`
 
 ### Implementation for User Story 6
@@ -327,7 +327,7 @@
 - [ ] T162 Run quickstart validation scenarios and record results in `specs/001-requirement-collection-mvp/quickstart.md`
 - [ ] T163 Update README, architecture, API usage, and operations docs in `README.md`, `docs/architecture.md`, `docs/api.md`
 - [ ] T164 Re-run constitution check and update plan/tasks status in `specs/001-requirement-collection-mvp/plan.md`, `specs/001-requirement-collection-mvp/tasks.md`
-- [ ] T165 [P] Contract tests for controlled deletion request/approve/reject/execute, idempotency, expected-status conflicts, and audit in `tests/contract/test_admin_deletion.py`
+- [x] T165 [P] Contract tests for controlled deletion request/approve/reject/execute, idempotency, expected-status conflicts, and audit in `tests/contract/test_admin_deletion.py`
 - [ ] T166 Run final eval/quality gates including the SC-013 DLP sample set from T153, the SC-005 critical-field list from T035, and the SC-006 high-risk conflict set from T112, and record sign-off in `specs/001-requirement-collection-mvp/checklists/requirements.md`
 
 ---
@@ -560,7 +560,9 @@ Task: "Implement frontend session list/history in frontend/src/features/sessions
 | 端到端冒烟（API + Worker + Mock LLM） | PASS：消息 COMPLETED → 4 个字段 → 2 条需求（TO_CONFIRM/TO_VERIFY）→ STAGE 报告 V1 |
 | 确认 / 核验 / 报告不可变冒烟 | PASS：确认后 authority 仍 TO_VERIFY；业务用户核验 403；核验人 201；报告 V1 content_hash 不变 |
 | `uv run pytest tests/integration -q` | PASS（真实 PostgreSQL + Mock LLM：会话/消息/Worker/证据/`llm_calls`/报告/RLS） |
-| `uv run pytest tests/contract -q` | PASS（21 passed：会话/消息 8 + 需求动作 7 + 冲突/跟进 6） |
+| `uv run pytest tests/contract -q` | PASS（32 passed：会话/消息 8 + 需求动作 7 + 冲突/跟进 6 + 报告 5 + 受控删除 6） |
+| `tests/contract/test_reports.py` | PASS（5 passed：幂等请求、生成/Markdown/未决元数据、快照不可变、404） |
+| `tests/contract/test_admin_deletion.py` | PASS（6 passed：角色越权、幂等创建、职责分离、执行与审计、expected_status 409、驳回终态） |
 | `tests/contract/test_requirement_actions.py` | PASS（7 passed：确认不改核验、stale 409、撤回保留版本、status 拒绝 CONFIRMED、核验 403/201、确认不覆盖已核验） |
 | `tests/contract/test_conflicts_follow_ups.py` | PASS（6 passed：冲突列表/解决、stale 409、跟进列表、expected_status 409、未知冲突 404） |
 | DeepSeek 实模型（`deepseek-flash`） | PASS：分析 3 字段；E2E 4 字段 → 2 需求 → STAGE 报告；`llm_calls` 记录 2700→1989 tokens / 9.8s |
@@ -613,10 +615,21 @@ Task: "Implement frontend session list/history in frontend/src/features/sessions
   - 未知冲突 → 404 `RESOURCE_NOT_FOUND`。
 - 全量 `uv run pytest -q`：84 passed；`ruff` 0；`pyright` 0。
 
+**已验证（第 3 批，实跑通过）**
+
+- 报告契约（5 项，`tests/contract/test_reports.py`）：请求必须带 `Idempotency-Key`；重复幂等键返回同一请求；
+  生成后 `SUCCEEDED`，Markdown 含 “STAGE/报告”，未决事项 `unresolved_total ≥ 1`、`collection_complete=false`；
+  后续修改后生成 V2，V1 的 `content_hash` 不变；未知报告 404。
+- 受控删除契约（6 项，`tests/contract/test_admin_deletion.py`）：业务用户 403、租户管理员只能创建、幂等创建；
+  `PLATFORM_ADMIN` 不得审批自己创建的请求；另一名平台管理员审批并执行成功；
+  执行后消息正文被清除、需求台账保留；`expected_status` 不匹配 409；驳回为终态；
+  `audit_events` 包含 `deletion.requested/approved/executed`。
+- 全量 `uv run pytest -q`：95 passed；`ruff` 0；`pyright` 0。
+
 **未验证 / 未覆盖**
 
 - T068 的 `versions` 与 `corrections` 契约未覆盖，故 T068 不勾选。
-- 报告、受控删除的契约测试留待第 3 批。
+- Playwright 全套 E2E、Locust 压测、冻结 LLM 评测与无障碍审计待补。
 - T152 Locust 压测、T157 冻结 LLM 评测套件、T160–T161 完整桌面/无障碍审计与 Playwright 全套 E2E。
 - 迁移 0001–0005 的显式 DDL 拆分（当前方案见 README “已知限制”）。
 - T162 quickstart 实跑记录与 T166 最终门禁签核。

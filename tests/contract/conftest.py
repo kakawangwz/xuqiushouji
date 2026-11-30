@@ -27,6 +27,17 @@ from roster_agent.infrastructure.llm.providers.mock import MockProvider
 BASE = "/api/v1"
 BUSINESS_LOGIN = {"issuer": "local", "subject": "wang.nurse", "password": "Pilot-Ward-2026!"}
 POLICY_LOGIN = {"issuer": "local", "subject": "zhao.policy", "password": "Pilot-Policy-2026!"}
+TENANT_ADMIN_LOGIN = {"issuer": "local", "subject": "admin.tenant", "password": "Pilot-Tenant-2026!"}
+PLATFORM_ONE_LOGIN = {
+    "issuer": "local",
+    "subject": "admin.platform.one",
+    "password": "Pilot-Platform-2026!",
+}
+PLATFORM_TWO_LOGIN = {
+    "issuer": "local",
+    "subject": "admin.platform.two",
+    "password": "Pilot-Platform-2026!",
+}
 MESSAGE = "普通病区夜班至少 3 个护士；连续夜班不超过 3 天，休息至少 11 小时。"
 
 
@@ -61,6 +72,21 @@ def business_headers(api_client: TestClient) -> dict[str, str]:
 @pytest.fixture(scope="module")
 def policy_headers(api_client: TestClient) -> dict[str, str]:
     return _login(api_client, POLICY_LOGIN)
+
+
+@pytest.fixture(scope="module")
+def tenant_admin_headers(api_client: TestClient) -> dict[str, str]:
+    return _login(api_client, TENANT_ADMIN_LOGIN)
+
+
+@pytest.fixture(scope="module")
+def platform_one_headers(api_client: TestClient) -> dict[str, str]:
+    return _login(api_client, PLATFORM_ONE_LOGIN)
+
+
+@pytest.fixture(scope="module")
+def platform_two_headers(api_client: TestClient) -> dict[str, str]:
+    return _login(api_client, PLATFORM_TWO_LOGIN)
 
 
 @pytest.fixture(scope="module")
@@ -145,6 +171,7 @@ def requirement_factory(api_client: TestClient, business_headers: dict[str, str]
                 "authority_status": row.authority_status,
                 "requirement_ids": [str(item.id) for item in rows],
                 "versions": {str(item.id): item.current_version for item in rows},
+                "message_id": accepted.message_id,
             }
 
     return make
