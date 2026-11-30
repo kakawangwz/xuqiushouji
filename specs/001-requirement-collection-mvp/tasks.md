@@ -815,8 +815,13 @@ Task: "Implement frontend session list/history in frontend/src/features/sessions
   修正边界后意图准确率 **1.000**、关键字段 F1 **1.000**。
 - 全量 `uv run pytest -q`：**144 passed**；`ruff` 0；`pyright` 0。
 
+**本轮记录（T162 部分：quickstart 验证结果）**
+
+- `quickstart.md` 新增 §7 验证结果：V1、V3–V7、V9、V10 通过；V2、V8 与负载/评测为部分完成。
+- **T162 不勾选**：V8 的 Worker kill / 租约过期故障注入、V2 的实机三连发完整验证尚未执行。
+
 **未验证 / 未覆盖**
 
 - 真实模型验收样本拆分（当前冻结集为确定性 Mock Provider 回归；试点前需另冻结验收集）。
 - 部署容量评审（T152 的试点前事项）。
-- T159 的管理员紧急访问缺口；迁移显式 DDL 拆分、T162 quickstart 实跑与 T166 最终签核。
+- T159 的管理员紧急访问缺口；迁移显式 DDL 拆分、T162 剩余项与 T166 最终签核。

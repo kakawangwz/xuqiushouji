@@ -227,3 +227,25 @@ uv run locust -f tests/performance/locustfile.py --headless -u 100 -r 10 --run-t
 | SSE 无事件 | 检查 `session_events` 是否写入、`Last-Event-ID`、Redis Pub/Sub 与权限 |
 | 401/403 | 检查 OIDC/本地会话、租户成员关系、角色/范围与会话资源级授权 |
 | 模型返回 Schema 错误 | 检查 Prompt/Schema 版本、`analysis_proposal.schema.json`、Pydantic `extra='forbid'` |
+
+---
+
+## 7. 验证结果（2026-11-30，本地 Docker）
+
+| 场景 | 结果 | 证据 |
+|---|---|---|
+| 环境 | PASS | PostgreSQL 18.7 + Redis 8.2；`alembic upgrade head`（0001→0002）；`migration_check` 无漂移 |
+| V1 首轮抽取 | PASS | Playwright `test_us1_capture`（19.8s）；集成测试 Worker 主链路 |
+| V2 多意图 / 静默 / 修改 / 延后 | 部分 | 冻结评测 EV-06（PAUSE_LISTEN + MODIFY + DEFER）；US4 E2E 静默/暂停/恢复/延后；“报表放后”由单测覆盖 |
+| V3 确认与制度核验分离 | PASS | `test_requirement_actions` + US2 E2E |
+| V4 字段纠正与版本冲突 | PASS | `test_requirement_actions`（纠正 / 409）+ US2 E2E（编辑生成 V2） |
+| V5 冲突检测与解决 | PASS | US5 E2E + 冻结冲突集（六类 + 负例） |
+| V6 报告快照不可变 | PASS | US6 E2E + 集成测试 report snapshot |
+| V7 租户隔离 / RLS / DLP | PASS | `test_rls`（fail-closed、跨租户插入、参考表只读）+ SC-013 DLP 冻结集 |
+| V8 顺序 / 幂等 / 租约 | 部分 | 契约幂等 + 锁刷新集成测试；**Worker kill / 租约过期故障注入未执行** |
+| V9 恢复与三栏联动 | PASS | US7 E2E（刷新 / 历史恢复）+ US3 E2E（证据链定位） |
+| V10 受控删除 | PASS | `test_admin_deletion`（职责分离、审计、终态） |
+| 负载 | 部分 | 100 用户 / 5 分钟：13,891 请求、0 失败、P95 2s；部署容量评审未做 |
+| 评测 | PASS（Mock） | 冻结集意图准确率 1.000、关键字段 F1 1.000；真实模型验收集未冻结 |
+
+未执行项：V8 的 Worker kill / 租约过期故障注入、V2 的实机三连发完整验证、真实模型验收样本拆分、部署容量评审。
