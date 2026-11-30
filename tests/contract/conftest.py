@@ -143,6 +143,8 @@ def requirement_factory(api_client: TestClient, business_headers: dict[str, str]
                 "version_no": row.current_version,
                 "status": row.status,
                 "authority_status": row.authority_status,
+                "requirement_ids": [str(item.id) for item in rows],
+                "versions": {str(item.id): item.current_version for item in rows},
             }
 
     return make

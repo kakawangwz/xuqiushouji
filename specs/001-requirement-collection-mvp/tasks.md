@@ -232,7 +232,7 @@
 
 - [ ] T112 [P] [US5] Create the frozen high-risk conflict fixture set (value, timing, role, hard/soft, cross-scope, continuous night/rest) in `tests/fixtures/conflicts/high_risk_v1/` and unit tests for deterministic conflict rules in `tests/unit/test_conflict_rules.py` per SC-006
 - [ ] T113 [P] [US5] Integration test for conflict create/resolve and follow-up creation in `tests/integration/test_us5_conflicts.py`
-- [ ] T114 [P] [US5] Contract tests for conflicts list/resolve in `tests/contract/test_conflicts.py`
+- [x] T114 [P] [US5] Contract tests for conflicts list/resolve in `tests/contract/test_conflicts.py`（已由 `tests/contract/test_conflicts_follow_ups.py` 覆盖，含 follow-ups）
 - [ ] T115 [P] [US5] Playwright E2E for conflict card and resolution in `tests/e2e/test_us5_conflicts.spec.ts`
 
 ### Implementation for User Story 5
@@ -560,8 +560,9 @@ Task: "Implement frontend session list/history in frontend/src/features/sessions
 | 端到端冒烟（API + Worker + Mock LLM） | PASS：消息 COMPLETED → 4 个字段 → 2 条需求（TO_CONFIRM/TO_VERIFY）→ STAGE 报告 V1 |
 | 确认 / 核验 / 报告不可变冒烟 | PASS：确认后 authority 仍 TO_VERIFY；业务用户核验 403；核验人 201；报告 V1 content_hash 不变 |
 | `uv run pytest tests/integration -q` | PASS（真实 PostgreSQL + Mock LLM：会话/消息/Worker/证据/`llm_calls`/报告/RLS） |
-| `uv run pytest tests/contract -q` | PASS（15 passed：会话/消息 8 + 需求动作 7） |
+| `uv run pytest tests/contract -q` | PASS（21 passed：会话/消息 8 + 需求动作 7 + 冲突/跟进 6） |
 | `tests/contract/test_requirement_actions.py` | PASS（7 passed：确认不改核验、stale 409、撤回保留版本、status 拒绝 CONFIRMED、核验 403/201、确认不覆盖已核验） |
+| `tests/contract/test_conflicts_follow_ups.py` | PASS（6 passed：冲突列表/解决、stale 409、跟进列表、expected_status 409、未知冲突 404） |
 | DeepSeek 实模型（`deepseek-flash`） | PASS：分析 3 字段；E2E 4 字段 → 2 需求 → STAGE 报告；`llm_calls` 记录 2700→1989 tokens / 9.8s |
 
 本轮修复的实质缺陷：
@@ -601,10 +602,21 @@ Task: "Implement frontend session list/history in frontend/src/features/sessions
   - 已核验需求再确认不会覆盖 `AUTHORIZED_VERIFIED`。
 - 全量 `uv run pytest -q`：78 passed；`ruff` 0；`pyright` 0。
 
+**已验证（第 2 批，实跑通过）**
+
+- 冲突/跟进契约（6 项，`tests/contract/test_conflicts_follow_ups.py`）：
+  - 冲突列表返回双方 `display_no`、`impact_level` 与 `OPEN` 状态；
+  - 解决冲突返回 `RESOLVED`，相关需求转回 `TO_CONFIRM`（不恢复 `CONFIRMED`）；
+  - 过期 `expected_versions` → 409 `VERSION_CONFLICT`；
+  - 待跟进列表包含 `OPEN` 的 `AUTHORITY_SOURCE`；
+  - `PATCH /follow-ups` 以 `expected_status` 防覆盖，重复提交 → 409；
+  - 未知冲突 → 404 `RESOURCE_NOT_FOUND`。
+- 全量 `uv run pytest -q`：84 passed；`ruff` 0；`pyright` 0。
+
 **未验证 / 未覆盖**
 
 - T068 的 `versions` 与 `corrections` 契约未覆盖，故 T068 不勾选。
-- 冲突/跟进、报告/受控删除的契约测试留待第 2、3 批。
+- 报告、受控删除的契约测试留待第 3 批。
 - T152 Locust 压测、T157 冻结 LLM 评测套件、T160–T161 完整桌面/无障碍审计与 Playwright 全套 E2E。
 - 迁移 0001–0005 的显式 DDL 拆分（当前方案见 README “已知限制”）。
 - T162 quickstart 实跑记录与 T166 最终门禁签核。
