@@ -172,7 +172,7 @@
 
 - [ ] T084 [P] [US3] Contract tests for analysis read/history/feedback in `tests/contract/test_analysis_read.py`
 - [ ] T085 [P] [US3] Integration test for analysis DTO completeness (intents, fields, ambiguities, risks, next action) in `tests/integration/test_us3_analysis_panel.py`
-- [ ] T086 [P] [US3] Playwright E2E for right panel and three-panel linking in `tests/e2e/test_us3_panel.spec.ts`
+- [x] T086 [P] [US3] Playwright E2E for right panel and three-panel linking in `tests/e2e/test_us3_panel.spec.ts`
 
 ### Implementation for User Story 3
 
@@ -572,6 +572,7 @@ Task: "Implement frontend session list/history in frontend/src/features/sessions
 | `tests/performance/locustfile.py`（只读冒烟） | PASS（2 users / 10s：33 请求，0 失败，P95 130ms；100 用户 SC-009 未执行） |
 | `frontend/tests/e2e/test_us1_capture.spec.ts` | PASS（1 passed / 19.8s：系统 Edge；登录→建会话→发消息→需求卡→证据链） |
 | `frontend/tests/e2e/test_us2_confirm.spec.ts` | PASS（1 passed / 6.3s：编辑→V2→确认（待核验不变）→撤回→版本历史 V2/V1） |
+| `frontend/tests/e2e/test_us3_panel.spec.ts` | PASS（1 passed / 4.1s：意图/维度/字段面板 + 证据链定位来源消息联动） |
 | `tests/contract/test_requirement_actions.py` | PASS（7 passed：确认不改核验、stale 409、撤回保留版本、status 拒绝 CONFIRMED、核验 403/201、确认不覆盖已核验） |
 | `tests/contract/test_conflicts_follow_ups.py` | PASS（6 passed：冲突列表/解决、stale 409、跟进列表、expected_status 409、未知冲突 404） |
 | DeepSeek 实模型（`deepseek-flash`） | PASS：分析 3 字段；E2E 4 字段 → 2 需求 → STAGE 报告；`llm_calls` 记录 2700→1989 tokens / 9.8s |
@@ -729,9 +730,17 @@ Task: "Implement frontend session list/history in frontend/src/features/sessions
 - 结果：1 passed / 6.3s（系统 Edge）；前端 typecheck/lint/unit 与后端
   `ruff`/`pyright`/`pytest`（132 passed）全绿。
 
+**已验证（本轮：T086 US3 E2E）**
+
+- 新增 `frontend/tests/e2e/test_us3_panel.spec.ts`：右侧“本轮意图理解”展示主意图、
+  涉及维度与抽取字段（最低覆盖人数）；通过需求详情“证据链 → 定位来源消息”
+  验证左侧 → 中间 → 右侧联动（用户消息获得 `selected` 高亮，右侧显示对应解析）。
+- 运行使用 `LLM_PROVIDER=mock` Worker（确定性），结束后恢复真实 DeepSeek Worker。
+- 结果：1 passed / 4.1s（系统 Edge）；前端与后端门禁全绿（后端 132 passed）。
+
 **未验证 / 未覆盖**
 
-- US3–US7 的 Playwright 用例尚未编写。
+- US4–US7 的 Playwright 用例尚未编写。
 - T152 的 100 用户负载、冻结 LLM 评测与无障碍审计待补。
 - T152 Locust 压测、T157 冻结 LLM 评测套件、T160–T161 完整桌面/无障碍审计与 Playwright 全套 E2E。
 - 迁移 0001–0005 的显式 DDL 拆分（当前方案见 README “已知限制”）。
