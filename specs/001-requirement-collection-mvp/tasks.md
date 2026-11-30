@@ -801,7 +801,9 @@ Task: "Implement frontend session list/history in frontend/src/features/sessions
   贴合 SC-009 的 100 个活跃会话。
 - 复跑 100 用户 / 1 分钟（Mock Provider）：**2,783 请求、0 失败**、
   聚合 P95 2000ms、消息 POST P95 1800ms。
-- T152 勾选；5 分钟 soak 与部署容量评审作为试点前事项保留。
+- 5 分钟 soak（100 用户，Mock Provider）：**13,891 请求、0 失败**、
+  聚合 P95 2000ms、最大 3.4s；消息 POST P95 2000ms、会话列表 P95 2200ms。
+- T152 勾选；部署容量评审仍作为试点前事项保留。
 
 **已验证（本轮：T157 冻结评测）**
 
@@ -816,8 +818,5 @@ Task: "Implement frontend session list/history in frontend/src/features/sessions
 **未验证 / 未覆盖**
 
 - 真实模型验收样本拆分（当前冻结集为确定性 Mock Provider 回归；试点前需另冻结验收集）。
-- 5 分钟 soak 与部署容量评审（T152 的试点前事项）。
+- 部署容量评审（T152 的试点前事项）。
 - T159 的管理员紧急访问缺口；迁移显式 DDL 拆分、T162 quickstart 实跑与 T166 最终签核。
-- T152 Locust 压测、T157 冻结 LLM 评测套件、T160–T161 完整桌面/无障碍审计与 Playwright 全套 E2E。
-- 迁移 0001–0005 的显式 DDL 拆分（当前方案见 README “已知限制”）。
-- T162 quickstart 实跑记录与 T166 最终门禁签核。
