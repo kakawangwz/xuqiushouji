@@ -242,10 +242,10 @@ uv run locust -f tests/performance/locustfile.py --headless -u 100 -r 10 --run-t
 | V5 冲突检测与解决 | PASS | US5 E2E + 冻结冲突集（六类 + 负例） |
 | V6 报告快照不可变 | PASS | US6 E2E + 集成测试 report snapshot |
 | V7 租户隔离 / RLS / DLP | PASS | `test_rls`（fail-closed、跨租户插入、参考表只读）+ SC-013 DLP 冻结集 |
-| V8 顺序 / 幂等 / 租约 | 部分 | 契约幂等 + 锁刷新集成测试；**Worker kill / 租约过期故障注入未执行** |
+| V8 顺序 / 幂等 / 租约 | PASS（租约部分） | 契约幂等 + 锁刷新 + `test_lease_fencing`（租约过期、旧 token 提交被拒并回滚）；真实进程 kill 未模拟 |
 | V9 恢复与三栏联动 | PASS | US7 E2E（刷新 / 历史恢复）+ US3 E2E（证据链定位） |
 | V10 受控删除 | PASS | `test_admin_deletion`（职责分离、审计、终态） |
 | 负载 | 部分 | 100 用户 / 5 分钟：13,891 请求、0 失败、P95 2s；部署容量评审未做 |
 | 评测 | PASS（Mock） | 冻结集意图准确率 1.000、关键字段 F1 1.000；真实模型验收集未冻结 |
 
-未执行项：V8 的 Worker kill / 租约过期故障注入、V2 的实机三连发完整验证、真实模型验收样本拆分、部署容量评审。
+未执行项：V8 的真实进程 kill（已用数据库租约过期模拟）、V2 的实机三连发完整验证、真实模型验收样本拆分、部署容量评审。

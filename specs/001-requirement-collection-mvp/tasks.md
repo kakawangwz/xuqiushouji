@@ -817,8 +817,11 @@ Task: "Implement frontend session list/history in frontend/src/features/sessions
 
 **本轮记录（T162 部分：quickstart 验证结果）**
 
-- `quickstart.md` 新增 §7 验证结果：V1、V3–V7、V9、V10 通过；V2、V8 与负载/评测为部分完成。
-- **T162 不勾选**：V8 的 Worker kill / 租约过期故障注入、V2 的实机三连发完整验证尚未执行。
+- `quickstart.md` §7：V1、V3–V7、V9、V10 通过；V2 与负载/评测部分完成。
+- 新增 `tests/integration/test_lease_fencing.py`：租约过期后可被夺取（`fencing_token+1`），
+  旧 token 抛 `SequenceBlocked`，旧 Worker 的处理事务回滚（`next_process_input_seq` 不推进、
+  无半成品需求）；V8 更新为“PASS（租约部分）”，真实进程 kill 未模拟。
+- **T162 仍不勾选**：V2 的实机三连发完整验证尚未执行。
 
 **未验证 / 未覆盖**
 
