@@ -12,7 +12,8 @@
       "Bash(curl -sS -m 5 -o /dev/null -w 'localhost=%{http_code}\\\\n' http://localhost:5173/)",
       "Bash(curl -g -sS -m 5 -o /dev/null -w 'ipv6=%{http_code}\\\\n' 'http://[::1]:5173/')",
       "Bash(PYTHONIOENCODING=utf-8 uv run python -)",
-      "Bash(echo \"DEEPSEEK_TEST_EXIT=$?\")"
+      "Bash(echo \"DEEPSEEK_TEST_EXIT=$?\")",
+      "Bash(git switch *)"
     ]
   }
 }

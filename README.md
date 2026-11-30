@@ -110,6 +110,7 @@ LLM_TIMEOUT_SECONDS=90
 uv run pytest tests/unit            # 状态机、冲突规则、DLP、Schema、快照、问题规划（无需数据库）
 uv run pytest tests/security        # SC-013 DLP 冻结样例集（无需数据库）
 uv run pytest tests/integration     # 真实 PostgreSQL + Mock LLM（先启动 compose 并执行种子）
+uv run pytest tests/contract        # REST 契约（真实 PostgreSQL + 种子；无需 Worker）
 uv run pytest -q                    # 全部
 npm --prefix frontend run test:unit
 npm --prefix frontend run test:e2e  # 需要 E2E_RUN=1 + 运行中的后端
@@ -121,6 +122,16 @@ npm --prefix frontend run test:e2e  # 需要 E2E_RUN=1 + 运行中的后端
 
 不做真实排班求解、审批执行、班表发布、HR/HIS/考勤写入、自动法规判定、制度文件上传、多角色会签、实时多人协同。
 报告仅 Markdown；移动端与语音持续监听不作为 MVP 验收目标。
+
+## 版本管理
+
+- 默认分支 `main`；新功能在 `feat/*` 分支开发并验证后合入。
+- 本地首次提交使用了仓库级占位身份（`xuqiushouji <xuqiushouji@localhost>`）。推送到远端前请改为你的真实身份：
+  ```bash
+  git config --local user.name "你的姓名"
+  git config --local user.email "你的邮箱"
+  ```
+- `.env`、`.venv/`、`node_modules/`、构建产物与本地诊断文件均已忽略；提交前用 `git status` 确认没有密钥进入暂存区。
 
 ## 已知限制 / 待完善
 
