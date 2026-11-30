@@ -1,0 +1,294 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.invalid/speckit/analysis-proposal.schema.json",
+  "title": "AnalysisProposal",
+  "description": "LLM 单轮结构化理解提案。服务端必须用 Pydantic extra='forbid' 严格校验，并做来源区间、Field Catalog、权限与领域合法性检查后才能生成 DomainCommand。",
+  "$comment": "source_end_utf16 必须大于 source_start_utf16；JSON Schema 无法表达跨字段不等式，由领域校验器强制。raw_text 必须能在脱敏消息正文的对应区间定位。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "primary_intent",
+    "secondary_intents",
+    "intent_evidence",
+    "field_proposals",
+    "requirement_references",
+    "ambiguities",
+    "risk_flags",
+    "suggested_follow_up_dimensions"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "1.0"
+    },
+    "primary_intent": {
+      "$ref": "#/$defs/intent"
+    },
+    "secondary_intents": {
+      "type": "array",
+      "maxItems": 10,
+      "uniqueItems": true,
+      "items": {
+        "$ref": "#/$defs/intent"
+      }
+    },
+    "intent_evidence": {
+      "type": "array",
+      "maxItems": 10,
+      "items": {
+        "$ref": "#/$defs/intentEvidence"
+      }
+    },
+    "field_proposals": {
+      "type": "array",
+      "maxItems": 80,
+      "items": {
+        "$ref": "#/$defs/fieldProposal"
+      }
+    },
+    "requirement_references": {
+      "type": "array",
+      "maxItems": 20,
+      "items": {
+        "$ref": "#/$defs/requirementReference"
+      }
+    },
+    "ambiguities": {
+      "type": "array",
+      "maxItems": 30,
+      "items": {
+        "$ref": "#/$defs/ambiguity"
+      }
+    },
+    "risk_flags": {
+      "type": "array",
+      "maxItems": 30,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^[A-Z][A-Z0-9_]{1,63}$"
+      }
+    },
+    "suggested_follow_up_dimensions": {
+      "type": "array",
+      "maxItems": 17,
+      "uniqueItems": true,
+      "items": {
+        "$ref": "#/$defs/dimension"
+      }
+    }
+  },
+  "$defs": {
+    "dimension": {
+      "type": "string",
+      "enum": [
+        "GOAL_SCOPE",
+        "ROLES_DECISION",
+        "ORG_UNITS",
+        "CURRENT_PROCESS_PAIN_POINTS",
+        "STAFF_QUALIFICATIONS",
+        "SCHEDULE_CYCLE_SHIFTS",
+        "STAFFING_COVERAGE",
+        "HARD_CONSTRAINTS",
+        "SOFT_PREFERENCES_FAIRNESS",
+        "AVAILABILITY_LEAVE",
+        "SCHEDULING_WORKFLOW",
+        "EXCEPTIONS_CHANGES",
+        "PERMISSIONS_AUDIT_NOTIFICATIONS",
+        "DATA_INTEGRATIONS",
+        "REPORTS_METRICS",
+        "NON_FUNCTIONAL_ROLLOUT",
+        "PRIORITY_ACCEPTANCE"
+      ]
+    },
+    "intent": {
+      "type": "string",
+      "enum": [
+        "ANSWER",
+        "ASK_CLARIFICATION",
+        "ADD_REQUIREMENT",
+        "MODIFY_REQUIREMENT",
+        "WITHDRAW_REQUIREMENT",
+        "SKIP",
+        "DEFER",
+        "REORDER",
+        "PAUSE_LISTEN",
+        "RESUME",
+        "REPORT",
+        "OFF_TOPIC",
+        "SENSITIVE_PRIVACY",
+        "OUT_OF_SCOPE",
+        "PRODUCT_HELP",
+        "CONFIRM_REQUIREMENT"
+      ]
+    },
+    "confidenceLevel": {
+      "type": "string",
+      "enum": ["HIGH", "MEDIUM", "LOW"]
+    },
+    "constraintType": {
+      "type": "string",
+      "enum": ["HARD", "SOFT", "UNDETERMINED"]
+    },
+    "valueType": {
+      "type": "string",
+      "enum": [
+        "STRING",
+        "INTEGER",
+        "DECIMAL",
+        "BOOLEAN",
+        "DATE",
+        "TIME",
+        "RANGE",
+        "OBJECT",
+        "ARRAY"
+      ]
+    },
+    "scope": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "hospital_code": {"type": "string", "maxLength": 64},
+        "hospital_label": {"type": "string", "maxLength": 200},
+        "campus_code": {"type": "string", "maxLength": 64},
+        "campus_label": {"type": "string", "maxLength": 200},
+        "department_code": {"type": "string", "maxLength": 64},
+        "department_label": {"type": "string", "maxLength": 200},
+        "org_unit_code": {"type": "string", "maxLength": 64},
+        "org_unit_label": {"type": "string", "maxLength": 200},
+        "position_code": {"type": "string", "maxLength": 64},
+        "position_label": {"type": "string", "maxLength": 200},
+        "role_code": {"type": "string", "maxLength": 64},
+        "role_label": {"type": "string", "maxLength": 200},
+        "person_type_code": {"type": "string", "maxLength": 64},
+        "person_type_label": {"type": "string", "maxLength": 200},
+        "shift_code": {"type": "string", "maxLength": 64},
+        "shift_label": {"type": "string", "maxLength": 200},
+        "effective_from": {"type": "string", "format": "date"},
+        "effective_to": {"type": "string", "format": "date"}
+      }
+    },
+    "intentEvidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["intent", "source_start_utf16", "source_end_utf16"],
+      "properties": {
+        "intent": {
+          "$ref": "#/$defs/intent"
+        },
+        "source_start_utf16": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "source_end_utf16": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "fieldProposal": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "dimension",
+        "field_code",
+        "raw_text",
+        "raw_value",
+        "normalized_value",
+        "value_type",
+        "unit_code",
+        "scope",
+        "constraint_type",
+        "confidence_level",
+        "source_start_utf16",
+        "source_end_utf16",
+        "ambiguities"
+      ],
+      "properties": {
+        "dimension": {
+          "$ref": "#/$defs/dimension"
+        },
+        "field_code": {
+          "type": "string",
+          "pattern": "^[A-Za-z][A-Za-z0-9_]{0,99}$"
+        },
+        "raw_text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4000
+        },
+        "raw_value": true,
+        "normalized_value": true,
+        "value_type": {
+          "$ref": "#/$defs/valueType"
+        },
+        "unit_code": {
+          "type": ["string", "null"],
+          "maxLength": 64
+        },
+        "scope": {
+          "$ref": "#/$defs/scope"
+        },
+        "constraint_type": {
+          "$ref": "#/$defs/constraintType"
+        },
+        "confidence_level": {
+          "$ref": "#/$defs/confidenceLevel"
+        },
+        "source_start_utf16": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "source_end_utf16": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "ambiguities": {
+          "type": "array",
+          "maxItems": 10,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          }
+        }
+      }
+    },
+    "requirementReference": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["display_no", "reference_reason"],
+      "properties": {
+        "display_no": {
+          "type": "string",
+          "pattern": "^REQ-[0-9]{1,6}$"
+        },
+        "reference_reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        }
+      }
+    },
+    "ambiguity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["dimension", "field_code", "reason"],
+      "properties": {
+        "dimension": {
+          "$ref": "#/$defs/dimension"
+        },
+        "field_code": {
+          "type": "string",
+          "pattern": "^[A-Za-z][A-Za-z0-9_]{0,99}$"
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        }
+      }
+    }
+  }
+}

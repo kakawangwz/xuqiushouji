@@ -1,0 +1,125 @@
+# {{ document.snapshot.session.title }} — {{ document.snapshot.report.type }} 报告（V{{ document.snapshot.report.version }}）
+
+- 会话：`{{ document.snapshot.session.session_id }}`
+- 场景：{{ document.snapshot.session.scenario_type }}
+- 快照版本：{{ document.snapshot.report.snapshot_revision }}
+- 生成人：{{ document.snapshot.report.generated_by_display }}
+- 生成时间（UTC）：{{ document.snapshot.report.generated_at }}
+- 输入屏障（input_seq ≤）：{{ document.snapshot.report.requested_after_input_seq }}
+{% if document.snapshot.report.change_scope_note %}
+- 变更范围：{{ document.snapshot.report.change_scope_note }}
+{% endif %}
+
+> 说明：本报告基于生成时刻的不可变快照。后续对话不会改变本报告内容。
+> “报告已生成”不等于“需求收集已完成”：未决事项见下方“未决事项”。
+
+## 1. 统计
+
+| 处理状态 | 数量 |
+|---|---:|
+{% for status in status_order %}
+| {{ status_labels[status] }} | {{ document.snapshot.status_counts[status] }} |
+{% endfor %}
+
+## 2. 按处理状态分类
+
+{% for status in status_order %}
+{% set items = sections.by_status[status] %}
+### {{ status_labels[status] }}（{{ items | length }}）
+
+{% if items %}
+{% for item in items %}
+#### {{ item.display_no }} · {{ item.title }}
+
+- 需求类型：{{ type_labels[item.requirement_type.value] }}
+- 处理状态：{{ status_labels[item.status.value] }}
+- 制度核验状态：{{ authority_labels[item.authority_status.value] }}
+- 维度：{{ item.dimension_code.value }}
+- 约束类型：{{ item.constraint_type }}
+- 版本：V{{ item.version_no }}
+{% if item.priority %}
+- 优先级：{{ item.priority }}（{{ priority_labels[item.priority_status.value] if item.priority_status else "未标注" }}）{% if item.priority_status and item.priority_status.value == "AI_SUGGESTED" %} — **AI 建议，未经确认**{% endif %}
+{% endif %}
+{% if item.description %}
+- 描述：{{ item.description }}
+{% endif %}
+{% if item.fields %}
+- 字段：
+{% for f in item.fields %}
+  - `{{ f.field_code }}` = {{ f.value }}{% if f.unit_code %} {{ f.unit_code }}{% endif %}（{{ f.field_status }}{% if f.critical %}，关键字段{% endif %}）
+{% endfor %}
+{% endif %}
+{% if item.evidences %}
+- 来源证据：
+{% for e in item.evidences %}
+  - {{ e.evidence_type }}{% if e.quote_redacted %}：「{{ e.quote_redacted }}」{% endif %}{% if e.source_message_id %}（消息 {{ e.source_message_id }}，区间 {{ e.source_start_utf16 }}-{{ e.source_end_utf16 }}）{% endif %}
+{% endfor %}
+{% endif %}
+{% if item.updated_at %}
+- 更新时间：{{ item.updated_at }}
+{% endif %}
+
+{% endfor %}
+{% else %}
+（无）
+{% endif %}
+{% endfor %}
+
+{% if sections.withdrawn_appendix %}
+## 3. 已撤回（历史记录，不计入有效需求）
+
+{% for item in sections.withdrawn_appendix %}
+- {{ item.display_no }} · {{ item.title }}（已撤回，保留审计）
+{% endfor %}
+{% endif %}
+
+## 4. 冲突
+
+{% for level, items in sections.conflicts_by_impact.items() %}
+### {{ level }}（{{ items | length }}）
+
+{% if items %}
+{% for c in items %}
+- `{{ c.conflict_id }}` {{ c.description }}{% if c.requirement_display_nos %}（涉及：{{ c.requirement_display_nos | join("、") }}）{% endif %}
+{% endfor %}
+{% else %}
+（无未决冲突）
+{% endif %}
+{% endfor %}
+
+## 5. 待跟进事项
+
+{% if sections.follow_ups %}
+{% for f in sections.follow_ups %}
+- {{ f.follow_up_type.value }}：{{ f.todo }}（状态 {{ f.status.value }}{% if f.responsible_role %}，责任角色 {{ f.responsible_role }}{% endif %}）
+{% endfor %}
+{% else %}
+（无）
+{% endif %}
+
+## 6. 未处理输入
+
+{% if sections.unprocessed_inputs %}
+{% for u in sections.unprocessed_inputs %}
+- 消息 `{{ u.message_id }}`（input_seq={{ u.input_seq }}）：{{ u.processing_status }}{% if u.error_code %} / {{ u.error_code }}{% endif %}
+{% endfor %}
+{% else %}
+（无）
+{% endif %}
+
+## 7. 问题计划覆盖
+
+| 维度 | 状态 | 下一问 |
+|---|---|---|
+{% for q in sections.question_plan %}
+| {{ q.dimension_code.value }} | {{ q.status }} | {{ q.next_question or "-" }} |
+{% endfor %}
+
+## 8. 未决事项
+
+- 未决冲突：{{ unresolved.open_conflicts | length }}
+- 待跟进：{{ unresolved.follow_ups | length }}
+- 待确认/待澄清需求：{{ unresolved.unconfirmed_requirements | length }}
+- 失败未处理输入：{{ unresolved.failed_inputs | length }}
+- 合计：{{ unresolved.unresolved_total }}
+- 需求收集是否完成：**{{ "是" if unresolved.is_complete else "否（报告已生成不等于收集完成）" }}**

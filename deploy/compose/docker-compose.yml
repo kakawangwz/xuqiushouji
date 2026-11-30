@@ -1,0 +1,39 @@
+name: roster-agent
+
+services:
+  postgres:
+    image: postgres:18.7-alpine
+    container_name: roster-postgres
+    environment:
+      POSTGRES_DB: roster
+      POSTGRES_USER: app_migrator
+      POSTGRES_PASSWORD: change-me-migrator
+    ports:
+      - "5432:5432"
+    volumes:
+      # PostgreSQL 18+ uses version-specific data dirs; mount the parent.
+      - roster_pgdata:/var/lib/postgresql
+      - ./initdb:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U app_migrator -d roster"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  redis:
+    image: redis:8.2-alpine
+    container_name: roster-redis
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "6379:6379"
+    volumes:
+      - roster_redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  roster_pgdata:
+  roster_redisdata:

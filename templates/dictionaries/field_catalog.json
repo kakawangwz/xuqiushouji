@@ -1,0 +1,534 @@
+{
+  "catalog_version": "1.0",
+  "fields": [
+    {
+      "code": "goal_summary",
+      "dimension": "GOAL_SCOPE",
+      "label_zh": "目标摘要",
+      "value_type": "STRING",
+      "unit_codes": [],
+      "critical": false,
+      "allowed_values": []
+    },
+    {
+      "code": "scope_org_unit",
+      "dimension": "GOAL_SCOPE",
+      "label_zh": "适用范围（组织单元）",
+      "value_type": "STRING",
+      "unit_codes": [],
+      "critical": true,
+      "allowed_values": []
+    },
+    {
+      "code": "effective_period",
+      "dimension": "GOAL_SCOPE",
+      "label_zh": "有效期",
+      "value_type": "RANGE",
+      "unit_codes": [],
+      "critical": true,
+      "allowed_values": []
+    },
+    {
+      "code": "success_criteria",
+      "dimension": "GOAL_SCOPE",
+      "label_zh": "成功标准",
+      "value_type": "STRING",
+      "unit_codes": [],
+      "critical": false,
+      "allowed_values": []
+    },
+    {
+      "code": "role_code",
+      "dimension": "ROLES_DECISION",
+      "label_zh": "角色代码",
+      "value_type": "STRING",
+      "unit_codes": [],
+      "critical": false,
+      "allowed_values": []
+    },
+    {
+      "code": "decision_actor",
+      "dimension": "ROLES_DECISION",
+      "label_zh": "决策人",
+      "value_type": "STRING",
+      "unit_codes": [],
+      "critical": false,
+      "allowed_values": []
+    },
+    {
+      "code": "approver_role",
+      "dimension": "ROLES_DECISION",
+      "label_zh": "审批角色",
+      "value_type": "STRING",
+      "unit_codes": [],
+      "critical": true,
+      "allowed_values": []
+    },
+    {
+      "code": "escalation_role",
+      "dimension": "ROLES_DECISION",
+      "label_zh": "升级处理角色",
+      "value_type": "STRING",
+      "unit_codes": [],
+      "critical": false,
+      "allowed_values": []
+    },
+    {
+      "code": "org_unit_name",
+      "dimension": "ORG_UNITS",
+      "label_zh": "组织单元名称",
+      "value_type": "STRING",
+      "unit_codes": [],
+      "critical": false,
+      "allowed_values": []
+    },
+    {
+      "code": "org_unit_type",
+      "dimension": "ORG_UNITS",
+      "label_zh": "组织单元类型",
+      "value_type": "STRING",
+      "unit_codes": [],
+      "critical": false,
+      "allowed_values": []
+    },
+    {
+      "code": "staffing_unit",
+      "dimension": "ORG_UNITS",
+      "label_zh": "排班单元",
+      "value_type": "STRING",
+      "unit_codes": [],
+      "critical": false,
+      "allowed_values": []
+    },
+    {
+      "code": "pain_point",
+      "dimension": "CURRENT_PROCESS_PAIN_POINTS",
+      "label_zh": "痛点",
+      "value_type": "STRING",
+      "unit_codes": [],
+      "critical": false,
+      "allowed_values": []
+    },
+    {
+      "code": "current_process_step",
+      "dimension": "CURRENT_PROCESS_PAIN_POINTS",
+      "label_zh": "现状流程步骤",
+      "value_type": "STRING",
+      "unit_codes": [],
+      "critical": false,
+      "allowed_values": []
+    },
+    {
+      "code": "position_code",
+      "dimension": "STAFF_QUALIFICATIONS",
+      "label_zh": "岗位代码",
+      "value_type": "STRING",
+      "unit_codes": [],
+      "critical": false,
+      "allowed_values": []
+    },
+    {
+      "code": "required_qualification",
+      "dimension": "STAFF_QUALIFICATIONS",
+      "label_zh": "资质要求",
+      "value_type": "STRING",
+      "unit_codes": [],
+      "critical": true,
+      "allowed_values": []
+    },
+    {
+      "code": "license_requirement",
+      "dimension": "STAFF_QUALIFICATIONS",
+      "label_zh": "执业证书要求",
+      "value_type": "STRING",
+      "unit_codes": [],
+      "critical": false,
+      "allowed_values": []
+    },
+    {
+      "code": "schedule_cycle",
+      "dimension": "SCHEDULE_CYCLE_SHIFTS",
+      "label_zh": "排班周期",
+      "value_type": "STRING",
+      "unit_codes": [],
+      "critical": false,
+      "allowed_values": []
+    },
+    {
+      "code": "shift_code",
+      "dimension": "SCHEDULE_CYCLE_SHIFTS",
+      "label_zh": "班次代码",
+      "value_type": "STRING",
+      "unit_codes": [],
+      "critical": false,
+      "allowed_values": []
+    },
+    {
+      "code": "shift_start_time",
+      "dimension": "SCHEDULE_CYCLE_SHIFTS",
+      "label_zh": "班次开始时间",
+      "value_type": "TIME",
+      "unit_codes": [
+        "CLOCK"
+      ],
+      "critical": true,
+      "allowed_values": []
+    },
+    {
+      "code": "shift_end_time",
+      "dimension": "SCHEDULE_CYCLE_SHIFTS",
+      "label_zh": "班次结束时间",
+      "value_type": "TIME",
+      "unit_codes": [
+        "CLOCK"
+      ],
+      "critical": true,
+      "allowed_values": []
+    },
+    {
+      "code": "shift_duration_hours",
+      "dimension": "SCHEDULE_CYCLE_SHIFTS",
+      "label_zh": "班次时长",
+      "value_type": "DECIMAL",
+      "unit_codes": [
+        "HOUR"
+      ],
+      "critical": false,
+      "allowed_values": []
+    },
+    {
+      "code": "night_shift_definition",
+      "dimension": "SCHEDULE_CYCLE_SHIFTS",
+      "label_zh": "夜班定义",
+      "value_type": "STRING",
+      "unit_codes": [],
+      "critical": false,
+      "allowed_values": []
+    },
+    {
+      "code": "minimum_staff",
+      "dimension": "STAFFING_COVERAGE",
+      "label_zh": "最低覆盖人数",
+      "value_type": "INTEGER",
+      "unit_codes": [
+        "PERSON_PER_SHIFT"
+      ],
+      "critical": true,
+      "allowed_values": []
+    },
+    {
+      "code": "required_headcount",
+      "dimension": "STAFFING_COVERAGE",
+      "label_zh": "所需人数",
+      "value_type": "INTEGER",
+      "unit_codes": [
+        "PERSON"
+      ],
+      "critical": false,
+      "allowed_values": []
+    },
+    {
+      "code": "staff_to_patient_ratio",
+      "dimension": "STAFFING_COVERAGE",
+      "label_zh": "护患比",
+      "value_type": "STRING",
+      "unit_codes": [],
+      "critical": true,
+      "allowed_values": []
+    },
+    {
+      "code": "max_consecutive_shifts",
+      "dimension": "HARD_CONSTRAINTS",
+      "label_zh": "最大连续班次数",
+      "value_type": "INTEGER",
+      "unit_codes": [
+        "SHIFT"
+      ],
+      "critical": false,
+      "allowed_values": []
+    },
+    {
+      "code": "max_consecutive_nights",
+      "dimension": "HARD_CONSTRAINTS",
+      "label_zh": "最大连续夜班数",
+      "value_type": "INTEGER",
+      "unit_codes": [
+        "SHIFT"
+      ],
+      "critical": true,
+      "allowed_values": []
+    },
+    {
+      "code": "min_rest_hours",
+      "dimension": "HARD_CONSTRAINTS",
+      "label_zh": "最小休息时长",
+      "value_type": "DECIMAL",
+      "unit_codes": [
+        "HOUR"
+      ],
+      "critical": true,
+      "allowed_values": []
+    },
+    {
+      "code": "max_monthly_hours",
+      "dimension": "HARD_CONSTRAINTS",
+      "label_zh": "月最大工时",
+      "value_type": "DECIMAL",
+      "unit_codes": [
+        "HOUR"
+      ],
+      "critical": false,
+      "allowed_values": []
+    },
+    {
+      "code": "statutory_rest_rule",
+      "dimension": "HARD_CONSTRAINTS",
+      "label_zh": "法定休息规则",
+      "value_type": "STRING",
+      "unit_codes": [],
+      "critical": false,
+      "allowed_values": []
+    },
+    {
+      "code": "fairness_rule",
+      "dimension": "SOFT_PREFERENCES_FAIRNESS",
+      "label_zh": "公平性规则",
+      "value_type": "STRING",
+      "unit_codes": [],
+      "critical": false,
+      "allowed_values": []
+    },
+    {
+      "code": "night_rotation_rule",
+      "dimension": "SOFT_PREFERENCES_FAIRNESS",
+      "label_zh": "夜班轮转规则",
+      "value_type": "STRING",
+      "unit_codes": [],
+      "critical": true,
+      "allowed_values": []
+    },
+    {
+      "code": "preference_weight",
+      "dimension": "SOFT_PREFERENCES_FAIRNESS",
+      "label_zh": "偏好权重",
+      "value_type": "DECIMAL",
+      "unit_codes": [
+        "PERCENT"
+      ],
+      "critical": false,
+      "allowed_values": []
+    },
+    {
+      "code": "leave_request_deadline",
+      "dimension": "AVAILABILITY_LEAVE",
+      "label_zh": "请假申请截止",
+      "value_type": "DATE",
+      "unit_codes": [],
+      "critical": false,
+      "allowed_values": []
+    },
+    {
+      "code": "availability_window",
+      "dimension": "AVAILABILITY_LEAVE",
+      "label_zh": "可用时间窗口",
+      "value_type": "RANGE",
+      "unit_codes": [],
+      "critical": false,
+      "allowed_values": []
+    },
+    {
+      "code": "leave_rule",
+      "dimension": "AVAILABILITY_LEAVE",
+      "label_zh": "请休假规则",
+      "value_type": "STRING",
+      "unit_codes": [],
+      "critical": false,
+      "allowed_values": []
+    },
+    {
+      "code": "schedule_generation_step",
+      "dimension": "SCHEDULING_WORKFLOW",
+      "label_zh": "排班生成步骤",
+      "value_type": "STRING",
+      "unit_codes": [],
+      "critical": false,
+      "allowed_values": []
+    },
+    {
+      "code": "approval_step",
+      "dimension": "SCHEDULING_WORKFLOW",
+      "label_zh": "审批步骤",
+      "value_type": "STRING",
+      "unit_codes": [],
+      "critical": false,
+      "allowed_values": []
+    },
+    {
+      "code": "publish_deadline",
+      "dimension": "SCHEDULING_WORKFLOW",
+      "label_zh": "发布截止",
+      "value_type": "DATE",
+      "unit_codes": [],
+      "critical": false,
+      "allowed_values": []
+    },
+    {
+      "code": "swap_rule",
+      "dimension": "EXCEPTIONS_CHANGES",
+      "label_zh": "换班规则",
+      "value_type": "STRING",
+      "unit_codes": [],
+      "critical": false,
+      "allowed_values": []
+    },
+    {
+      "code": "urgent_change_rule",
+      "dimension": "EXCEPTIONS_CHANGES",
+      "label_zh": "紧急变更规则",
+      "value_type": "STRING",
+      "unit_codes": [],
+      "critical": false,
+      "allowed_values": []
+    },
+    {
+      "code": "exception_escalation_rule",
+      "dimension": "EXCEPTIONS_CHANGES",
+      "label_zh": "异常升级规则",
+      "value_type": "STRING",
+      "unit_codes": [],
+      "critical": false,
+      "allowed_values": []
+    },
+    {
+      "code": "permission_rule",
+      "dimension": "PERMISSIONS_AUDIT_NOTIFICATIONS",
+      "label_zh": "权限规则",
+      "value_type": "STRING",
+      "unit_codes": [],
+      "critical": false,
+      "allowed_values": []
+    },
+    {
+      "code": "audit_requirement",
+      "dimension": "PERMISSIONS_AUDIT_NOTIFICATIONS",
+      "label_zh": "审计要求",
+      "value_type": "STRING",
+      "unit_codes": [],
+      "critical": false,
+      "allowed_values": []
+    },
+    {
+      "code": "notification_channel",
+      "dimension": "PERMISSIONS_AUDIT_NOTIFICATIONS",
+      "label_zh": "通知渠道",
+      "value_type": "STRING",
+      "unit_codes": [],
+      "critical": false,
+      "allowed_values": []
+    },
+    {
+      "code": "source_system",
+      "dimension": "DATA_INTEGRATIONS",
+      "label_zh": "来源系统",
+      "value_type": "STRING",
+      "unit_codes": [],
+      "critical": false,
+      "allowed_values": []
+    },
+    {
+      "code": "integration_direction",
+      "dimension": "DATA_INTEGRATIONS",
+      "label_zh": "集成方向",
+      "value_type": "STRING",
+      "unit_codes": [],
+      "critical": false,
+      "allowed_values": []
+    },
+    {
+      "code": "data_owner",
+      "dimension": "DATA_INTEGRATIONS",
+      "label_zh": "数据责任人",
+      "value_type": "STRING",
+      "unit_codes": [],
+      "critical": false,
+      "allowed_values": []
+    },
+    {
+      "code": "report_name",
+      "dimension": "REPORTS_METRICS",
+      "label_zh": "报表名称",
+      "value_type": "STRING",
+      "unit_codes": [],
+      "critical": false,
+      "allowed_values": []
+    },
+    {
+      "code": "metric_definition",
+      "dimension": "REPORTS_METRICS",
+      "label_zh": "指标定义",
+      "value_type": "STRING",
+      "unit_codes": [],
+      "critical": false,
+      "allowed_values": []
+    },
+    {
+      "code": "report_frequency",
+      "dimension": "REPORTS_METRICS",
+      "label_zh": "报表频率",
+      "value_type": "STRING",
+      "unit_codes": [],
+      "critical": false,
+      "allowed_values": []
+    },
+    {
+      "code": "performance_target",
+      "dimension": "NON_FUNCTIONAL_ROLLOUT",
+      "label_zh": "性能目标",
+      "value_type": "STRING",
+      "unit_codes": [],
+      "critical": false,
+      "allowed_values": []
+    },
+    {
+      "code": "availability_target",
+      "dimension": "NON_FUNCTIONAL_ROLLOUT",
+      "label_zh": "可用性目标",
+      "value_type": "STRING",
+      "unit_codes": [],
+      "critical": false,
+      "allowed_values": []
+    },
+    {
+      "code": "rollout_scope",
+      "dimension": "NON_FUNCTIONAL_ROLLOUT",
+      "label_zh": "上线范围",
+      "value_type": "STRING",
+      "unit_codes": [],
+      "critical": false,
+      "allowed_values": []
+    },
+    {
+      "code": "priority",
+      "dimension": "PRIORITY_ACCEPTANCE",
+      "label_zh": "优先级",
+      "value_type": "STRING",
+      "unit_codes": [],
+      "critical": false,
+      "allowed_values": [
+        "P0",
+        "P1",
+        "P2",
+        "P3"
+      ]
+    },
+    {
+      "code": "acceptance_criterion",
+      "dimension": "PRIORITY_ACCEPTANCE",
+      "label_zh": "验收标准",
+      "value_type": "STRING",
+      "unit_codes": [],
+      "critical": false,
+      "allowed_values": []
+    }
+  ]
+}

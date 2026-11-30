@@ -1,0 +1,55 @@
+"""Minimal metrics facade (OpenTelemetry counters/histograms).
+
+Kept behind a thin wrapper so API, worker and tests share labels and units.
+"""
+
+from __future__ import annotations
+
+from collections import defaultdict
+from dataclasses import dataclass, field
+
+from opentelemetry import metrics
+
+
+class _InMemoryCounter:
+    def __init__(self) -> None:
+        self.values: dict[tuple[tuple[str, str], ...], float] = defaultdict(float)
+
+    def add(self, amount: float, attributes: dict[str, str] | None = None) -> None:
+        key = tuple(sorted((attributes or {}).items()))
+        self.values[key] += amount
+
+
+@dataclass
+class Metrics:
+    """Counter set for API, worker/lease, LLM, SSE, DB and business quality."""
+
+    meter: metrics.Meter | None = None
+    counters: dict[str, _InMemoryCounter] = field(default_factory=dict)
+
+    def increment(self, name: str, amount: float = 1.0, **labels: str) -> None:
+        counter = self.counters.setdefault(name, _InMemoryCounter())
+        counter.add(amount, {k: str(v) for k, v in labels.items()})
+
+
+_METRICS = Metrics()
+
+
+def get_metrics() -> Metrics:
+    return _METRICS
+
+
+def record_http(status: int, path: str, duration_ms: float) -> None:
+    _METRICS.increment("api_requests_total", 1, status=str(status), path=path)
+    _METRICS.increment("api_request_duration_ms_total", duration_ms, path=path)
+
+
+def record_llm(provider: str, status: str, latency_ms: float, input_tokens: int | None) -> None:
+    _METRICS.increment("llm_calls_total", 1, provider=provider, status=status)
+    _METRICS.increment("llm_latency_ms_total", latency_ms, provider=provider)
+    if input_tokens:
+        _METRICS.increment("llm_input_tokens_total", input_tokens, provider=provider)
+
+
+def record_business(**labels: str) -> None:
+    _METRICS.increment("business_events_total", 1, **labels)

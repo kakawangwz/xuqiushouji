@@ -1,0 +1,105 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "roster-agent"
+version = "0.1.0"
+description = "Hospital roster requirement collection agent MVP (three-column workbench)"
+readme = "README.md"
+license = { text = "Proprietary" }
+requires-python = ">=3.12"
+dependencies = [
+  "fastapi>=0.163,<0.164",
+  "uvicorn[standard]>=0.38,<0.39",
+  "pydantic>=2.14,<2.15",
+  "pydantic-settings>=2.12,<3",
+  "sqlalchemy>=2.1,<2.2",
+  "psycopg[binary]>=3.2,<4",
+  "alembic>=1.16,<2",
+  "celery[redis]>=5.7,<5.8",
+  "redis>=6.4,<7",
+  "httpx>=0.28,<0.29",
+  "structlog>=25.4,<26",
+  "opentelemetry-api>=1.38,<2",
+  "opentelemetry-sdk>=1.38,<2",
+  "opentelemetry-exporter-otlp>=1.38,<2",
+  "jinja2>=3.1,<4",
+  "pyjwt>=2.10,<3",
+  "argon2-cffi>=25.1,<26",
+]
+
+[project.optional-dependencies]
+dev = [
+  "pytest>=8.4,<9",
+  "pytest-cov>=7,<8",
+  "freezegun>=1.5,<2",
+  "ruff>=0.14,<0.15",
+  "pyright>=1.1.400",
+  "locust>=2.38,<3",
+  "playwright>=1.56,<2",
+]
+
+[project.scripts]
+roster-seed = "roster_agent.config.seed:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/roster_agent", "apps"]
+
+[tool.pytest.ini_options]
+minversion = "8.0"
+testpaths = ["tests"]
+pythonpath = ["src", "."]
+addopts = "-ra --strict-markers"
+filterwarnings = ["error::DeprecationWarning:roster_agent.*"]
+markers = [
+  "integration: tests that need real PostgreSQL/Redis",
+  "contract: REST/SSE contract tests",
+  "security: security matrix (tenant isolation, DLP, prompt injection)",
+  "eval: frozen LLM evaluation suites",
+  "performance: load tests",
+  "e2e: Playwright-coupled backend tests",
+]
+
+[tool.ruff]
+line-length = 110
+target-version = "py312"
+src = ["src", "apps", "tests"]
+extend-exclude = ["migrations/versions", ".specify", ".claude", "frontend"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM", "RUF", "S", "C4", "DTZ", "T20"]
+ignore = [
+  "E501",
+  "S101",   # assert in tests is expected
+  "B008",   # FastAPI Depends in defaults is idiomatic
+  "S105",   # local dev constants
+  "S106",
+  "DTZ001", # naive datetimes are converted explicitly at the edge
+]
+# Chinese UI copy deliberately uses full-width punctuation. Whitelisting the
+# characters we actually use keeps RUF001 active for real homoglyph risks
+# (Cyrillic/Greek lookalikes in identifiers), unlike ignoring the rule.
+allowed-confusables = [
+  "，", "。", "：", "；", "？", "！", "（", "）", "「", "」", "、", "…",
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S", "T20"]
+"src/roster_agent/infrastructure/db/models/**" = ["E"]
+# CLI diagnostics: printing is this module's output contract.
+"src/roster_agent/config/migration_check.py" = ["T20"]
+
+[tool.pyright]
+include = ["src", "apps"]
+exclude = ["**/node_modules", "**/__pycache__", "migrations"]
+pythonVersion = "3.12"
+typeCheckingMode = "basic"
+reportMissingTypeStubs = false
+
+[tool.coverage.run]
+source = ["src/roster_agent", "apps"]
+branch = true
+
+[tool.coverage.report]
+exclude_lines = ["pragma: no cover", "if TYPE_CHECKING:", "raise NotImplementedError"]

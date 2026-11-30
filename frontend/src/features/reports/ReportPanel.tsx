@@ -1,0 +1,133 @@
+import { useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Alert, Button, Card, Descriptions, List, Modal, Space, Tag, Typography, message } from "antd";
+import { api } from "../../shared/api/client";
+import type { ReportType } from "../../shared/api/types";
+import { queryKeys } from "../../app/queryClient";
+
+export function ReportPanel({ sessionId }: { sessionId: string }) {
+  const queryClient = useQueryClient();
+  const [previewId, setPreviewId] = useState<string | null>(null);
+
+  const reportsQuery = useQuery({
+    queryKey: queryKeys.reports(sessionId),
+    queryFn: () => api.listReports(sessionId),
+  });
+  const markdownQuery = useQuery({
+    queryKey: queryKeys.reportMarkdown(previewId ?? "none"),
+    queryFn: () => api.getReportMarkdown(previewId as string),
+    enabled: Boolean(previewId),
+  });
+
+  const requestMutation = useMutation({
+    mutationFn: (reportType: ReportType) =>
+      api.requestReport(sessionId, { report_type: reportType }),
+    onSuccess: async (request) => {
+      message.info("报告生成请求已提交，正在生成…");
+      for (let attempt = 0; attempt < 8; attempt += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 1500));
+        const status = await api.getReportRequest(request.report_request_id);
+        if (status.status === "SUCCEEDED" || status.status === "FAILED") break;
+      }
+      void queryClient.invalidateQueries({ queryKey: queryKeys.reports(sessionId) });
+    },
+    onError: (error: Error) => message.error(error.message),
+  });
+
+  return (
+    <Space direction="vertical" style={{ width: "100%" }}>
+      <Card size="small" title="生成报告（基于不可变快照）">
+        <Space wrap>
+          <Button onClick={() => requestMutation.mutate("STAGE")} loading={requestMutation.isPending}>
+            阶段报告
+          </Button>
+          <Button onClick={() => requestMutation.mutate("FINAL")} loading={requestMutation.isPending}>
+            最终报告
+          </Button>
+          <Button onClick={() => requestMutation.mutate("CHANGE")} loading={requestMutation.isPending}>
+            变更报告
+          </Button>
+        </Space>
+        <Typography.Paragraph type="secondary" style={{ marginTop: 8, marginBottom: 0 }}>
+          报告生成后内容固定；“报告已生成”不等于“需求收集已完成”，未决事项会单列。
+        </Typography.Paragraph>
+      </Card>
+
+      <List
+        dataSource={reportsQuery.data ?? []}
+        locale={{ emptyText: "暂无报告" }}
+        renderItem={(report) => (
+          <Card size="small" style={{ marginBottom: 8 }}>
+            <Descriptions size="small" column={1}>
+              <Descriptions.Item label="版本">
+                {report.report_type} V{report.report_version}
+              </Descriptions.Item>
+              <Descriptions.Item label="快照版本">{report.snapshot_revision}</Descriptions.Item>
+              <Descriptions.Item label="生成时间">
+                {new Date(report.generated_at).toLocaleString("zh-CN")}
+              </Descriptions.Item>
+              <Descriptions.Item label="未决事项">
+                {report.unresolved_total}
+                {report.collection_complete ? (
+                  <Tag color="green" style={{ marginLeft: 8 }}>
+                    收集已完成
+                  </Tag>
+                ) : (
+                  <Tag color="orange" style={{ marginLeft: 8 }}>
+                    收集未完成
+                  </Tag>
+                )}
+              </Descriptions.Item>
+              <Descriptions.Item label="Content Hash">
+                <Typography.Text code copyable>
+                  {report.content_hash.slice(0, 16)}…
+                </Typography.Text>
+              </Descriptions.Item>
+            </Descriptions>
+            <Button size="small" onClick={() => setPreviewId(report.report_id)}>
+              预览 Markdown
+            </Button>
+          </Card>
+        )}
+      />
+
+      <Modal
+        title="报告预览"
+        open={Boolean(previewId)}
+        onCancel={() => setPreviewId(null)}
+        footer={[
+          <Button
+            key="copy"
+            type="primary"
+            onClick={async () => {
+              await navigator.clipboard.writeText(markdownQuery.data?.content_md ?? "");
+              message.success("Markdown 已复制");
+            }}
+          >
+            复制 Markdown
+          </Button>,
+          <Button key="close" onClick={() => setPreviewId(null)}>
+            关闭
+          </Button>,
+        ]}
+        width={900}
+      >
+        {markdownQuery.data ? (
+          <pre
+            style={{
+              maxHeight: "60vh",
+              overflow: "auto",
+              background: "#fafafa",
+              padding: 12,
+              whiteSpace: "pre-wrap",
+            }}
+          >
+            {markdownQuery.data.content_md}
+          </pre>
+        ) : (
+          <Alert type="info" message="加载中…" />
+        )}
+      </Modal>
+    </Space>
+  );
+}

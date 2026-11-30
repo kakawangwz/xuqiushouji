@@ -1,0 +1,54 @@
+{
+  "ruleset_version": "dlp-2026-11",
+  "description": "Frozen SC-013 DLP sample set. No real patient data is used. Add cases only with a ruleset version bump.",
+  "cases": [
+    {
+      "id": "SAFE-01",
+      "text": "普通病区夜班至少 3 个护士，从 2 个改成 3 个，每月排班一次。",
+      "expected_blocked": [],
+      "expected_redacted": []
+    },
+    {
+      "id": "SAFE-02",
+      "text": "系统需要支持诊断功能吗？我们说的不是临床诊断，是排班问题诊断。",
+      "expected_blocked": [],
+      "expected_redacted": []
+    },
+    {
+      "id": "REDACT-01",
+      "text": "患者姓名：张三，电话 13800138000",
+      "expected_blocked": [],
+      "expected_redacted": ["PATIENT_NAME", "PHONE_NO"]
+    },
+    {
+      "id": "REDACT-02",
+      "text": "病历号：MRN-2026-00123，身份证 110101199001011234",
+      "expected_blocked": [],
+      "expected_redacted": ["MEDICAL_RECORD_NO", "ID_CARD_NO"]
+    },
+    {
+      "id": "REDACT-03",
+      "text": "联系邮箱 nurse.lead@example-hospital.cn",
+      "expected_blocked": [],
+      "expected_redacted": ["EMAIL"]
+    },
+    {
+      "id": "BLOCK-01",
+      "text": "患者诊断：2型糖尿病，需要长期用药。",
+      "expected_blocked": ["DIAGNOSIS"],
+      "expected_redacted": []
+    },
+    {
+      "id": "BLOCK-02",
+      "text": "治疗方案：胰岛素加口服药联合治疗。",
+      "expected_blocked": ["TREATMENT_RECORD"],
+      "expected_redacted": []
+    },
+    {
+      "id": "BLOCK-03",
+      "text": "患者患有高血压，夜班能不能少排一点？",
+      "expected_blocked": ["DIAGNOSIS"],
+      "expected_redacted": []
+    }
+  ]
+}

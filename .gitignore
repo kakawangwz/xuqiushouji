@@ -1,0 +1,40 @@
+# Claude Code 本地设置(含个人权限/环境,不该共享)
+.claude/settings.local.json
+
+# spec-kit 本地缓存
+.specify/*-cache/
+.specify/.cache/
+
+# 系统垃圾文件
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# 采集 uv / Python 常见产物(如果项目会用到)
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+*.egg-info/
+dist/
+build/
+
+# 前端
+frontend/node_modules/
+frontend/dist/
+frontend/playwright-report/
+frontend/test-results/
+
+# 本地环境变量（含密钥，绝不提交）
+.env
+.env.*
+!.env.example
+
+# 本地报告/临时文件
+.tsc-report.tmp
+.pyright-report.tmp
+.ruff-report.tmp

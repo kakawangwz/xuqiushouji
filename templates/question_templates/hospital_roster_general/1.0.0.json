@@ -1,0 +1,250 @@
+{
+  "template_code": "hospital_roster_general",
+  "version": "1.0.0",
+  "label_zh": "通用医院排班需求模板（17 维度）",
+  "description": "覆盖 17 个需求维度的单一通用模板。场景参数只收窄初始问题范围，不复制模板。",
+  "dimensions": [
+    {
+      "dimension_code": "GOAL_SCOPE",
+      "label_zh": "目标与范围",
+      "questions": [
+        {
+          "question_id": "Q-GOAL",
+          "text_zh": "这次需求收集主要想解决排班中的什么问题？范围是全院、某个院区，还是具体科室/病区？",
+          "priority": 100,
+          "expected_fields": ["goal_summary", "scope_org_unit", "effective_period", "success_criteria"],
+          "depends_on": []
+        }
+      ]
+    },
+    {
+      "dimension_code": "ROLES_DECISION",
+      "label_zh": "用户角色与决策关系",
+      "questions": [
+        {
+          "question_id": "Q-ROLES",
+          "text_zh": "谁会使用排班结果、谁负责审批、出现问题找谁决定？",
+          "priority": 92,
+          "expected_fields": ["role_code", "decision_actor", "approver_role", "escalation_role"],
+          "depends_on": ["Q-GOAL"]
+        }
+      ]
+    },
+    {
+      "dimension_code": "ORG_UNITS",
+      "label_zh": "组织与排班单元",
+      "questions": [
+        {
+          "question_id": "Q-ORG",
+          "text_zh": "请描述要排班的组织单元（院区、科室、病区、小组）及其层级关系。",
+          "priority": 94,
+          "expected_fields": ["org_unit_name", "org_unit_type", "staffing_unit"],
+          "depends_on": ["Q-GOAL"]
+        }
+      ]
+    },
+    {
+      "dimension_code": "CURRENT_PROCESS_PAIN_POINTS",
+      "label_zh": "现状流程与痛点",
+      "questions": [
+        {
+          "question_id": "Q-PAIN",
+          "text_zh": "现在的排班是怎么做的？最耗时或最容易出错的地方在哪里？",
+          "priority": 88,
+          "expected_fields": ["pain_point", "current_process_step"],
+          "depends_on": ["Q-GOAL"]
+        }
+      ]
+    },
+    {
+      "dimension_code": "STAFF_QUALIFICATIONS",
+      "label_zh": "人员与资质",
+      "questions": [
+        {
+          "question_id": "Q-QUAL",
+          "text_zh": "参与排班的人员有哪些岗位和资质要求？是否存在单独上岗或带教限制？",
+          "priority": 80,
+          "expected_fields": ["position_code", "required_qualification", "license_requirement"],
+          "depends_on": ["Q-ORG"]
+        }
+      ]
+    },
+    {
+      "dimension_code": "SCHEDULE_CYCLE_SHIFTS",
+      "label_zh": "排班周期与班次",
+      "questions": [
+        {
+          "question_id": "Q-CYCLE",
+          "text_zh": "排班周期是多久？目前有哪些班次，各自的起止时间是怎样的？",
+          "priority": 96,
+          "expected_fields": ["schedule_cycle", "shift_code", "shift_start_time", "shift_end_time", "shift_duration_hours"],
+          "depends_on": ["Q-ORG"]
+        }
+      ]
+    },
+    {
+      "dimension_code": "STAFFING_COVERAGE",
+      "label_zh": "人员配置/覆盖需求",
+      "questions": [
+        {
+          "question_id": "Q-COVERAGE",
+          "text_zh": "每个班次每个单元最少需要多少人在岗？人数不足时如何补位？",
+          "priority": 95,
+          "expected_fields": ["minimum_staff", "required_headcount"],
+          "depends_on": ["Q-CYCLE"]
+        },
+        {
+          "question_id": "Q-COVERAGE-RATIO",
+          "text_zh": "是否有护患比或人床比要求？危重患者比例不同时如何调整？",
+          "priority": 70,
+          "expected_fields": ["staff_to_patient_ratio"],
+          "depends_on": ["Q-COVERAGE"]
+        }
+      ]
+    },
+    {
+      "dimension_code": "HARD_CONSTRAINTS",
+      "label_zh": "硬性约束",
+      "questions": [
+        {
+          "question_id": "Q-HARD",
+          "text_zh": "有哪些必须满足的硬性规则，例如最大连续班次、月工时上限、法定休息？",
+          "priority": 93,
+          "expected_fields": ["max_consecutive_shifts", "max_monthly_hours", "statutory_rest_rule"],
+          "depends_on": ["Q-CYCLE"]
+        },
+        {
+          "question_id": "Q-REST",
+          "text_zh": "两次班之间至少需要休息多少小时？",
+          "priority": 75,
+          "expected_fields": ["min_rest_hours"],
+          "depends_on": ["Q-HARD"]
+        },
+        {
+          "question_id": "Q-NIGHTS",
+          "text_zh": "连续夜班最多可以排几个？夜班后是否需要固定休息？",
+          "priority": 76,
+          "expected_fields": ["max_consecutive_nights"],
+          "depends_on": ["Q-HARD"]
+        }
+      ]
+    },
+    {
+      "dimension_code": "SOFT_PREFERENCES_FAIRNESS",
+      "label_zh": "软性偏好与公平性",
+      "questions": [
+        {
+          "question_id": "Q-SOFT",
+          "text_zh": "夜班和节假日如何轮转才算公平？个人偏好占多大权重？",
+          "priority": 72,
+          "expected_fields": ["fairness_rule", "night_rotation_rule", "preference_weight"],
+          "depends_on": ["Q-NIGHTS"]
+        }
+      ]
+    },
+    {
+      "dimension_code": "AVAILABILITY_LEAVE",
+      "label_zh": "可用性与请休假",
+      "questions": [
+        {
+          "question_id": "Q-LEAVE",
+          "text_zh": "请假和临时不可用如何申报？截止时间与审批流程是什么？",
+          "priority": 74,
+          "expected_fields": ["leave_request_deadline", "availability_window", "leave_rule"],
+          "depends_on": ["Q-ORG"]
+        }
+      ]
+    },
+    {
+      "dimension_code": "SCHEDULING_WORKFLOW",
+      "label_zh": "排班工作流",
+      "questions": [
+        {
+          "question_id": "Q-WORKFLOW",
+          "text_zh": "从生成草稿到发布班表要经过哪些步骤和审批？",
+          "priority": 78,
+          "expected_fields": ["schedule_generation_step", "approval_step", "publish_deadline"],
+          "depends_on": ["Q-ROLES"]
+        }
+      ]
+    },
+    {
+      "dimension_code": "EXCEPTIONS_CHANGES",
+      "label_zh": "异常与变更",
+      "questions": [
+        {
+          "question_id": "Q-EXCEPTIONS",
+          "text_zh": "临时换班、突发缺勤、节假日加护如何处理和升级？",
+          "priority": 68,
+          "expected_fields": ["swap_rule", "urgent_change_rule", "exception_escalation_rule"],
+          "depends_on": ["Q-WORKFLOW"]
+        }
+      ]
+    },
+    {
+      "dimension_code": "PERMISSIONS_AUDIT_NOTIFICATIONS",
+      "label_zh": "权限、审计与通知",
+      "questions": [
+        {
+          "question_id": "Q-PERMS",
+          "text_zh": "谁可以查看和修改班表？需要记录哪些审计信息？通过什么方式通知？",
+          "priority": 66,
+          "expected_fields": ["permission_rule", "audit_requirement", "notification_channel"],
+          "depends_on": ["Q-ROLES"]
+        }
+      ]
+    },
+    {
+      "dimension_code": "DATA_INTEGRATIONS",
+      "label_zh": "数据与系统集成",
+      "questions": [
+        {
+          "question_id": "Q-DATA",
+          "text_zh": "人员、考勤、请假数据来自哪些系统？需要双向同步吗？",
+          "priority": 64,
+          "expected_fields": ["source_system", "integration_direction", "data_owner"],
+          "depends_on": ["Q-ORG"]
+        }
+      ]
+    },
+    {
+      "dimension_code": "REPORTS_METRICS",
+      "label_zh": "报表与指标",
+      "questions": [
+        {
+          "question_id": "Q-REPORTS",
+          "text_zh": "需要哪些排班报表和指标？按什么频率查看？",
+          "priority": 60,
+          "expected_fields": ["report_name", "metric_definition", "report_frequency"],
+          "depends_on": ["Q-COVERAGE"]
+        }
+      ]
+    },
+    {
+      "dimension_code": "NON_FUNCTIONAL_ROLLOUT",
+      "label_zh": "非功能与上线",
+      "questions": [
+        {
+          "question_id": "Q-NFR",
+          "text_zh": "对性能、可用性和上线节奏有什么要求？",
+          "priority": 52,
+          "expected_fields": ["performance_target", "availability_target", "rollout_scope"],
+          "depends_on": ["Q-GOAL"]
+        }
+      ]
+    },
+    {
+      "dimension_code": "PRIORITY_ACCEPTANCE",
+      "label_zh": "优先级与验收",
+      "questions": [
+        {
+          "question_id": "Q-PRIORITY",
+          "text_zh": "如果只能先做一部分，哪些需求最重要？怎样算验收通过？",
+          "priority": 50,
+          "expected_fields": ["priority", "acceptance_criterion"],
+          "depends_on": ["Q-COVERAGE"]
+        }
+      ]
+    }
+  ]
+}
