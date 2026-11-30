@@ -138,7 +138,7 @@
 
 ### Tests for User Story 2
 
-- [ ] T068 [P] [US2] Contract tests for requirement PATCH/confirm/withdraw/status/versions/corrections in `tests/contract/test_requirement_actions.py`
+- [x] T068 [P] [US2] Contract tests for requirement PATCH/confirm/withdraw/status/versions/corrections in `tests/contract/test_requirement_actions.py`
 - [ ] T069 [P] [US2] Integration test for correct → confirm → withdraw and authority status unchanged in `tests/integration/test_us2_confirmation.py`
 - [ ] T070 [P] [US2] Unit tests for Requirement state transitions including DEFERRED/SKIPPED/NOT_APPLICABLE and version-bound confirmation in `tests/unit/test_requirement_state_machine.py`
 - [ ] T071 [P] [US2] Playwright E2E for edit, confirm, withdraw, and version history in `tests/e2e/test_us2_confirm.spec.ts`
@@ -560,9 +560,11 @@ Task: "Implement frontend session list/history in frontend/src/features/sessions
 | 端到端冒烟（API + Worker + Mock LLM） | PASS：消息 COMPLETED → 4 个字段 → 2 条需求（TO_CONFIRM/TO_VERIFY）→ STAGE 报告 V1 |
 | 确认 / 核验 / 报告不可变冒烟 | PASS：确认后 authority 仍 TO_VERIFY；业务用户核验 403；核验人 201；报告 V1 content_hash 不变 |
 | `uv run pytest tests/integration -q` | PASS（真实 PostgreSQL + Mock LLM：会话/消息/Worker/证据/`llm_calls`/报告/RLS） |
-| `uv run pytest tests/contract -q` | PASS（32 passed：会话/消息 8 + 需求动作 7 + 冲突/跟进 6 + 报告 5 + 受控删除 6） |
+| `uv run pytest tests/contract -q` | PASS（39 passed：会话/消息 8 + 需求动作 14 + 冲突/跟进 6 + 报告 5 + 受控删除 6） |
+| `tests/contract/test_requirement_actions.py` | PASS（14 passed：确认/撤回/状态/核验 + 版本链 + 分析纠正） |
 | `tests/contract/test_reports.py` | PASS（5 passed：幂等请求、生成/Markdown/未决元数据、快照不可变、404） |
 | `tests/contract/test_admin_deletion.py` | PASS（6 passed：角色越权、幂等创建、职责分离、执行与审计、expected_status 409、驳回终态） |
+| `tests/integration/test_session_lock.py` | PASS（锁查询刷新陈旧计数，防 `message_order` 重复） |
 | `tests/contract/test_requirement_actions.py` | PASS（7 passed：确认不改核验、stale 409、撤回保留版本、status 拒绝 CONFIRMED、核验 403/201、确认不覆盖已核验） |
 | `tests/contract/test_conflicts_follow_ups.py` | PASS（6 passed：冲突列表/解决、stale 409、跟进列表、expected_status 409、未知冲突 404） |
 | DeepSeek 实模型（`deepseek-flash`） | PASS：分析 3 字段；E2E 4 字段 → 2 需求 → STAGE 报告；`llm_calls` 记录 2700→1989 tokens / 9.8s |
@@ -626,9 +628,23 @@ Task: "Implement frontend session list/history in frontend/src/features/sessions
   `audit_events` 包含 `deletion.requested/approved/executed`。
 - 全量 `uv run pytest -q`：95 passed；`ruff` 0；`pyright` 0。
 
+**已验证（本轮：T068 补齐 + 并发回归）**
+
+- 需求版本列表契约：`GET /requirements/{id}/versions` 返回只追加的版本链（`[2,1]`），
+  新版本携带字段值；未知需求 404。
+- 分析纠正契约：不传 `apply_to_requirement_id` 时只追加 `analysis_corrections`，
+  原解析与需求版本不变；传 apply 且版本匹配时创建新需求版本，且**不产生确认记录**；
+  过期版本 409 `VERSION_CONFLICT`；缺少 `expected_requirement_version` →
+  422 `EXPECTED_VERSION_REQUIRED`；未知字段 404。
+- 并发回归：修复 `SELECT ... FOR UPDATE` 返回 identity-map 陈旧对象导致 API 与 Worker
+  为同一会话分配相同 `message_order`（唯一约束冲突）。锁查询改为
+  `populate_existing=True`；新增 `tests/integration/test_session_lock.py` 证明会刷新陈旧计数。
+- 契约测试目录强制 API 使用 `NullDispatcher`，避免开发者本机 Worker 与测试竞争；
+  Worker/队列行为由集成测试覆盖。
+- 全量 `uv run pytest -q`：103 passed；`ruff` 0；`pyright` 0。
+
 **未验证 / 未覆盖**
 
-- T068 的 `versions` 与 `corrections` 契约未覆盖，故 T068 不勾选。
 - Playwright 全套 E2E、Locust 压测、冻结 LLM 评测与无障碍审计待补。
 - T152 Locust 压测、T157 冻结 LLM 评测套件、T160–T161 完整桌面/无障碍审计与 Playwright 全套 E2E。
 - 迁移 0001–0005 的显式 DDL 拆分（当前方案见 README “已知限制”）。

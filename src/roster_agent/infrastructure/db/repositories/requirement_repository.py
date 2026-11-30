@@ -25,6 +25,7 @@ class RequirementRepository(BaseRepository[Requirement]):
             select(Requirement)
             .where(Requirement.tenant_id == tenant_id, Requirement.id == requirement_id)
             .with_for_update()
+            .execution_options(populate_existing=True)
         )
         return self.session.execute(stmt).scalar_one_or_none()
 

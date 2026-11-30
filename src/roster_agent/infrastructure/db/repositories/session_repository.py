@@ -21,7 +21,13 @@ class SessionRepository(BaseRepository[Session]):
 
     def lock(self, tenant_id: uuid.UUID, session_id: uuid.UUID) -> Session | None:
         stmt = (
-            select(Session).where(Session.tenant_id == tenant_id, Session.id == session_id).with_for_update()
+            select(Session)
+            .where(Session.tenant_id == tenant_id, Session.id == session_id)
+            .with_for_update()
+            # Refresh an instance already in the identity map: a previous plain
+            # SELECT (e.g. authorization) must not leak stale sequence counters
+            # into the locked transaction.
+            .execution_options(populate_existing=True)
         )
         return self.session.execute(stmt).scalar_one_or_none()
 

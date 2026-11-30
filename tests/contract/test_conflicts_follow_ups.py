@@ -126,9 +126,7 @@ def test_resolve_conflict_returns_to_confirm_and_records_summary(
     assert body["status"] == "RESOLVED"
     assert body["resolution_summary"] == "以普通病区夜班 3 人为准"
     for requirement_id in conflict_bundle["requirement_ids"]:
-        detail = api_client.get(
-            f"{BASE}/requirements/{requirement_id}", headers=business_headers
-        )
+        detail = api_client.get(f"{BASE}/requirements/{requirement_id}", headers=business_headers)
         assert detail.status_code == 200, detail.text
         assert detail.json()["status"] == "TO_CONFIRM"
 
@@ -137,8 +135,7 @@ def test_resolve_conflict_with_stale_version_returns_409(
     api_client: TestClient, business_headers: dict[str, str], conflict_bundle
 ) -> None:
     stale_versions = {
-        requirement_id: version + 99
-        for requirement_id, version in conflict_bundle["versions"].items()
+        requirement_id: version + 99 for requirement_id, version in conflict_bundle["versions"].items()
     }
     response = api_client.post(
         f"{BASE}/conflicts/{conflict_bundle['conflict_id']}/resolve",
@@ -164,10 +161,7 @@ def test_follow_ups_list_contains_open_authority_source(
     assert response.status_code == 200, response.text
     items = response.json()["items"]
     assert items, "policy-sensitive requirements should create follow-ups"
-    assert any(
-        item["follow_up_type"] == "AUTHORITY_SOURCE" and item["status"] == "OPEN"
-        for item in items
-    )
+    assert any(item["follow_up_type"] == "AUTHORITY_SOURCE" and item["status"] == "OPEN" for item in items)
 
 
 def test_follow_up_update_enforces_expected_status(
@@ -179,9 +173,7 @@ def test_follow_up_update_enforces_expected_status(
         headers=business_headers,
     )
     assert listed.status_code == 200, listed.text
-    follow_up = next(
-        item for item in listed.json()["items"] if item["status"] == "OPEN"
-    )
+    follow_up = next(item for item in listed.json()["items"] if item["status"] == "OPEN")
     updated = api_client.patch(
         f"{BASE}/follow-ups/{follow_up['follow_up_id']}",
         headers=business_headers,
@@ -199,9 +191,7 @@ def test_follow_up_update_enforces_expected_status(
     assert stale.json()["code"] == "VERSION_CONFLICT"
 
 
-def test_unknown_conflict_returns_404(
-    api_client: TestClient, business_headers: dict[str, str]
-) -> None:
+def test_unknown_conflict_returns_404(api_client: TestClient, business_headers: dict[str, str]) -> None:
     response = api_client.post(
         f"{BASE}/conflicts/{uuid.uuid4()}/resolve",
         headers=business_headers,

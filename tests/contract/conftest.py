@@ -1,9 +1,10 @@
 """Shared contract fixtures.
 
-The requirement fixture deliberately processes a message in-process with the
-Mock provider (Nullable dispatcher).  That keeps contract assertions independent
-of the running worker and of any real model endpoint, while still exercising the
-same application services the API uses.
+Contract tests assert HTTP behaviour, not queue transport.  The API dispatcher
+is forced to a Null implementation for this directory so a developer's running
+worker cannot race the in-process fixtures; worker/queue behaviour is covered by
+the integration suite.  The requirement fixture processes a message in-process
+with the Mock provider for the same determinism.
 """
 
 from __future__ import annotations
@@ -39,6 +40,16 @@ PLATFORM_TWO_LOGIN = {
     "password": "Pilot-Platform-2026!",
 }
 MESSAGE = "普通病区夜班至少 3 个护士；连续夜班不超过 3 天，休息至少 11 小时。"
+
+
+@pytest.fixture(scope="module", autouse=True)
+def _disable_background_dispatch():
+    from apps.api import dependencies as api_dependencies
+
+    original = api_dependencies._dispatcher
+    api_dependencies._dispatcher = NullDispatcher()
+    yield
+    api_dependencies._dispatcher = original
 
 
 @pytest.fixture(scope="module")
@@ -163,6 +174,16 @@ def requirement_factory(api_client: TestClient, business_headers: dict[str, str]
                 (item for item in rows if item.status == "TO_CONFIRM"),
                 rows[0],
             )
+            analysis = services.analyses.latest_for_message(
+                principal.tenant_id, uuid.UUID(accepted.message_id)
+            )
+            assert analysis is not None, "fixture expected an analysis for the message"
+            fields = services.analyses.fields_for(principal.tenant_id, analysis.id)
+            assert fields, "fixture expected extracted fields"
+            matching = next(
+                (field for field in fields if field.dimension_code == row.dimension_code),
+                fields[0],
+            )
             return {
                 "session_id": str(session_id),
                 "requirement_id": str(row.id),
@@ -172,6 +193,9 @@ def requirement_factory(api_client: TestClient, business_headers: dict[str, str]
                 "requirement_ids": [str(item.id) for item in rows],
                 "versions": {str(item.id): item.current_version for item in rows},
                 "message_id": accepted.message_id,
+                "analysis_id": str(analysis.id),
+                "extracted_field_id": str(matching.id),
+                "field_code": matching.field_code,
             }
 
     return make

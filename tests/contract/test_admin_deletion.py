@@ -102,9 +102,7 @@ def test_tenant_admin_cannot_approve(
     requirement = requirement_factory()
     created = _create(api_client, tenant_admin_headers, str(requirement["session_id"]))
     assert created.status_code == 201, created.text
-    response = _approve(
-        api_client, tenant_admin_headers, created.json()["request_id"]
-    )
+    response = _approve(api_client, tenant_admin_headers, created.json()["request_id"])
     assert response.status_code == 403
     assert response.json()["code"] == "FORBIDDEN"
 
@@ -137,15 +135,11 @@ def test_platform_admin_cannot_decide_own_request_and_another_admin_executes(
     assert body["status"] == "SUCCEEDED"
     assert body["result"]["messages"] >= 1
 
-    message = api_client.get(
-        f"{BASE}/messages/{requirement['message_id']}", headers=tenant_admin_headers
-    )
+    message = api_client.get(f"{BASE}/messages/{requirement['message_id']}", headers=tenant_admin_headers)
     assert message.status_code == 200, message.text
     assert message.json()["content_redacted"] == REDACTED_MESSAGE
 
-    requirements = api_client.get(
-        f"{BASE}/sessions/{session_id}/requirements", headers=tenant_admin_headers
-    )
+    requirements = api_client.get(f"{BASE}/sessions/{session_id}/requirements", headers=tenant_admin_headers)
     assert requirements.status_code == 200, requirements.text
     assert requirements.json()["stats"]["total"] >= 1
 

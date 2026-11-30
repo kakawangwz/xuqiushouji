@@ -19,9 +19,7 @@ pytestmark = pytest.mark.contract
 BASE = "/api/v1"
 
 
-def _request_report(
-    client: TestClient, headers: dict[str, str], session_id: str, key: str | None = None
-):
+def _request_report(client: TestClient, headers: dict[str, str], session_id: str, key: str | None = None):
     return client.post(
         f"{BASE}/sessions/{session_id}/reports",
         headers={**headers, "Idempotency-Key": key or str(uuid.uuid4())},
@@ -32,9 +30,7 @@ def _request_report(
 def _generate(settings, principal, request_id: str):
     with read_scope(principal.tenant_id, isolation="REPEATABLE READ") as db:
         services = build_services(db, settings=settings)
-        snapshot = services.report_service.generate(
-            principal.tenant_id, uuid.UUID(request_id)
-        )
+        snapshot = services.report_service.generate(principal.tenant_id, uuid.UUID(request_id))
         db.commit()
     return snapshot
 
@@ -81,9 +77,7 @@ def test_report_generation_markdown_and_unresolved_metadata(
     assert status.status_code == 200, status.text
     assert status.json()["status"] == "SUCCEEDED"
 
-    listed = api_client.get(
-        f"{BASE}/sessions/{session_id}/reports", headers=business_headers
-    )
+    listed = api_client.get(f"{BASE}/sessions/{session_id}/reports", headers=business_headers)
     assert listed.status_code == 200, listed.text
     reports = listed.json()
     assert len(reports) == 1
@@ -93,9 +87,7 @@ def test_report_generation_markdown_and_unresolved_metadata(
     assert summary["unresolved_total"] >= 1
     assert summary["collection_complete"] is False
 
-    markdown = api_client.get(
-        f"{BASE}/reports/{snapshot.id}/markdown", headers=business_headers
-    )
+    markdown = api_client.get(f"{BASE}/reports/{snapshot.id}/markdown", headers=business_headers)
     assert markdown.status_code == 200, markdown.text
     body = markdown.json()
     assert "STAGE" in body["content_md"]
@@ -120,9 +112,7 @@ def test_report_snapshot_is_immutable_after_later_changes(
 
     first_request = _request_report(api_client, business_headers, session_id)
     first_snapshot = _generate(settings, principal, first_request.json()["report_request_id"])
-    v1 = api_client.get(
-        f"{BASE}/reports/{first_snapshot.id}/markdown", headers=business_headers
-    ).json()
+    v1 = api_client.get(f"{BASE}/reports/{first_snapshot.id}/markdown", headers=business_headers).json()
 
     patched = api_client.patch(
         f"{BASE}/requirements/{requirement_id}",
@@ -137,19 +127,13 @@ def test_report_snapshot_is_immutable_after_later_changes(
 
     second_request = _request_report(api_client, business_headers, session_id)
     _generate(settings, principal, second_request.json()["report_request_id"])
-    versions = api_client.get(
-        f"{BASE}/sessions/{session_id}/reports", headers=business_headers
-    ).json()
+    versions = api_client.get(f"{BASE}/sessions/{session_id}/reports", headers=business_headers).json()
     assert [item["report_version"] for item in versions] == [1, 2]
-    v1_again = api_client.get(
-        f"{BASE}/reports/{first_snapshot.id}/markdown", headers=business_headers
-    ).json()
+    v1_again = api_client.get(f"{BASE}/reports/{first_snapshot.id}/markdown", headers=business_headers).json()
     assert v1_again["content_hash"] == v1["content_hash"]
 
 
-def test_unknown_report_returns_404(
-    api_client: TestClient, business_headers: dict[str, str]
-) -> None:
+def test_unknown_report_returns_404(api_client: TestClient, business_headers: dict[str, str]) -> None:
     response = api_client.get(f"{BASE}/reports/{uuid.uuid4()}", headers=business_headers)
     assert response.status_code == 404
     assert response.json()["code"] == "RESOURCE_NOT_FOUND"
