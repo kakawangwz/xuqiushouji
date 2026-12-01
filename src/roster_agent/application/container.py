@@ -21,6 +21,7 @@ from roster_agent.application.services.analysis_feedback_service import (
     AnalysisFeedbackService,
 )
 from roster_agent.application.services.analysis_query_service import AnalysisQueryService
+from roster_agent.application.services.assistant_reply_service import AssistantReplyService
 from roster_agent.application.services.authority_service import AuthorityService
 from roster_agent.application.services.authorization import AuthorizationService
 from roster_agent.application.services.conflict_semantic import SemanticConflictAdapter
@@ -74,6 +75,8 @@ from roster_agent.infrastructure.db.repositories.session_repository import Sessi
 from roster_agent.infrastructure.llm.base import LLMProvider
 from roster_agent.infrastructure.llm.prompt_manager import PromptManager
 from roster_agent.infrastructure.llm.providers.mock import MockProvider
+from roster_agent.infrastructure.llm.reply_generator import LlmAssistantReplyGenerator
+from roster_agent.infrastructure.privacy.reply_scanner import DLPReplyTextScanner
 from roster_agent.infrastructure.queue.notifier import NullNotifier
 from roster_agent.infrastructure.report.renderer import ReportRenderer
 
@@ -258,6 +261,16 @@ def build_services(
     orchestrator: AgentOrchestrator | None = None
     if with_orchestrator:
         provider = llm_provider or _provider(settings)
+        reply_service = AssistantReplyService(
+            generator=LlmAssistantReplyGenerator(
+                provider=provider,
+                prompt_manager=PromptManager(),
+            ),
+            scanner=DLPReplyTextScanner(_dlp(settings)),
+            enabled=settings.assistant_reply_enabled,
+            timeout_seconds=settings.assistant_reply_timeout_seconds,
+            max_attempts=settings.assistant_reply_max_attempts,
+        )
         orchestrator = AgentOrchestrator(
             sessions=sessions,
             messages=messages,
@@ -279,6 +292,7 @@ def build_services(
                 timeout_seconds=settings.llm_timeout_seconds,
             ),
             composer=ResponseComposer(),
+            reply_service=reply_service,
             events=events,
             lease=lease_service,
             audit=audit,

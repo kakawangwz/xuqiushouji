@@ -107,6 +107,9 @@ Content-Type: application/json
 - 确认绑定 `requirement_id + version_no + actor + method`；版本过期返回 `409`。
 - 制度核验仅接受文本引用（名称/文号/版本/条款/院内链接），不接受文件上传。
 - AI 建议优先级保持 `AI_SUGGESTED`，直到用户/项目负责人确认。
+- 需求列表/详情返回只读 `source_quote` 与 `source_message_id`：优先取当前版本
+  `USER_MESSAGE` 证据的 `quote_redacted`，最多 120 字符；无用户消息证据时为
+  `null`，不返回未脱敏原文，也不需要新增持久化列。
 
 ### 2.4 问题计划、冲突与待跟进
 
@@ -134,6 +137,8 @@ Content-Type: application/json
   `V前 → V后` 与变更字段；Markdown 同时展示适用范围与风险标记。
 - Markdown 导出（预览/复制前的服务端获取）写 `report.exported` 审计，含
   `result_status` 与 `source_ip`。
+- UI 的“下载 Markdown”复用该端点；每次下载前重新请求，服务端记录一次
+  `report.exported` 审计。
 - 请求可带 `requested_after_input_seq` 作为输入屏障；缺省取当前输入序号。
 - 未决冲突/待跟进会在报告元数据中列出，允许带未决项生成。
 

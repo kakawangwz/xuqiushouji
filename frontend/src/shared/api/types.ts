@@ -112,6 +112,8 @@ export interface RequirementSummary {
   updated_at: string;
   evidence_count: number;
   open_conflict_count: number;
+  source_quote: string | null;
+  source_message_id: string | null;
 }
 
 export interface RequirementField {
@@ -119,6 +121,7 @@ export interface RequirementField {
   label_zh: string | null;
   raw_value: unknown;
   normalized_value: unknown;
+  display_value: string | null;
   value_type: string;
   unit_code: string | null;
   scope: Record<string, unknown>;
@@ -191,6 +194,7 @@ export interface AnalysisField {
   raw_text: string;
   raw_value: unknown;
   normalized_value: unknown;
+  display_value: string | null;
   value_type: string;
   unit_code: string | null;
   scope: Record<string, unknown>;
@@ -231,6 +235,11 @@ export interface AnalysisResponse {
   history: AnalysisAttempt[];
 }
 
+export interface QuestionMissingField {
+  field_code: string;
+  label_zh: string;
+}
+
 export interface QuestionNode {
   question_id: string;
   dimension_code: string;
@@ -239,6 +248,9 @@ export interface QuestionNode {
   priority: number;
   position: number;
   coverage: Record<string, unknown>;
+  missing_fields: QuestionMissingField[];
+  partial: boolean;
+  follow_up_asks: number;
 }
 
 export interface QuestionPlan {

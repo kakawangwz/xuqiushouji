@@ -32,23 +32,49 @@ def test_skip_defer_listening_and_resume(principal_bundle) -> None:
         svc = services(db, settings)
         session = svc.sessions.get(principal.tenant_id, session_id)
         assert session is not None
-        # Every template question depends on Q-GOAL, so answer it first; then
-        # skip/defer must move on to independent dimensions instead of blocking.
+        # Every template question depends on Q-GOAL, so ask it first. Answer only
+        # its required fields; the plan must then offer targeted follow-ups and
+        # advance after the follow-up cap instead of repeating the full question.
         goal = next(
             node
             for node in svc.nodes.list_for_session(principal.tenant_id, session_id)
             if node.question_id == "Q-GOAL"
         )
-        expected = set((goal.answer_coverage_json or {}).get("expected_fields", []))
-        assert expected
+        coverage = goal.answer_coverage_json or {}
+        required = set(coverage.get("required_fields", []))
+        expected = set(coverage.get("expected_fields", []))
+        assert required
+        initial = svc.question_plans.next_question(
+            session, critical_fields=CRITICAL_FIELD_CODES
+        )
+        assert initial is not None and initial.main.question_id == "Q-GOAL"
+        svc.question_plans.mark_asked(session, initial)
         svc.question_plans.update_coverage(
             session,
             dimension_code=DimensionCode.GOAL_SCOPE,
-            covered_fields=expected,
+            covered_fields=required,
             critical_fields=CRITICAL_FIELD_CODES,
         )
-        first = svc.question_plans.next_question(session, critical_fields=CRITICAL_FIELD_CODES)
-        assert first is not None and first.main.question_id != "Q-GOAL"
+        follow_up = svc.question_plans.next_question(
+            session, critical_fields=CRITICAL_FIELD_CODES
+        )
+        assert follow_up is not None
+        assert follow_up.main.question_id == "Q-GOAL"
+        assert follow_up.is_follow_up is True
+        assert set(follow_up.missing_fields) == expected - required
+
+        svc.question_plans.mark_asked(session, follow_up)
+        second_follow_up = svc.question_plans.next_question(
+            session, critical_fields=CRITICAL_FIELD_CODES
+        )
+        assert second_follow_up is not None
+        assert second_follow_up.main.question_id == "Q-GOAL"
+        svc.question_plans.mark_asked(session, second_follow_up)
+        after_cap = svc.question_plans.next_question(
+            session, critical_fields=CRITICAL_FIELD_CODES
+        )
+        assert after_cap is not None and after_cap.main.question_id != "Q-GOAL"
+        first = after_cap
         skipped_id = first.main.question_id
         svc.question_plans.apply_action(
             session,

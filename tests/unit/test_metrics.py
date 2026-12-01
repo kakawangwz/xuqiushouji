@@ -9,6 +9,7 @@ from roster_agent.infrastructure.observability.metrics import (
     record_business,
     record_db,
     record_lease,
+    record_reply,
     record_sse,
     record_worker,
 )
@@ -43,3 +44,25 @@ def test_metric_families_increment() -> None:
     before_business = _total("business_events_total")
     record_business(event_type="message_processed", status="COMPLETED")
     assert _total("business_events_total") == before_business + 1
+
+
+def test_reply_metrics_cover_fallback_validation_and_dlp() -> None:
+    before_compositions = _total("reply_compositions_total")
+    before_fallbacks = _total("reply_fallbacks_total")
+    before_validation = _total("reply_validation_failures_total")
+    before_dlp = _total("reply_dlp_blocked_total")
+    before_latency = _total("reply_latency_ms_total")
+
+    record_reply(
+        source="FALLBACK",
+        fallback=True,
+        validation_error="REPLY_MULTIPLE_QUESTIONS",
+        dlp_blocked=True,
+        latency_ms=12.5,
+    )
+
+    assert _total("reply_compositions_total") == before_compositions + 1
+    assert _total("reply_fallbacks_total") == before_fallbacks + 1
+    assert _total("reply_validation_failures_total") == before_validation + 1
+    assert _total("reply_dlp_blocked_total") == before_dlp + 1
+    assert _total("reply_latency_ms_total") - before_latency == pytest.approx(12.5)

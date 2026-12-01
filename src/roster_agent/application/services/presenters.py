@@ -14,6 +14,7 @@ from roster_agent.application.dto.api_models import (
     EvidenceDto,
     FollowUpDto,
     MessageDto,
+    QuestionMissingFieldDto,
     QuestionNodeDto,
     QuestionPlanResponse,
     ReportSummary,
@@ -24,8 +25,10 @@ from roster_agent.application.dto.api_models import (
     SessionDetail,
     SessionSummary,
 )
+from roster_agent.application.services.field_display import format_field_value
 from roster_agent.domain.catalog import get_catalog
 from roster_agent.domain.enums import DIMENSION_LABELS_ZH, DimensionCode, ScenarioType, SessionStatus
+from roster_agent.domain.question_plan.planner import ordered_missing_fields
 from roster_agent.infrastructure.db.models.conflict import Conflict, ConflictRequirement
 from roster_agent.infrastructure.db.models.evidence import Evidence, FollowUp
 from roster_agent.infrastructure.db.models.message import Message
@@ -98,6 +101,12 @@ def field_dto(row: RequirementFieldValue) -> RequirementFieldDto:
         label_zh=definition.label_zh if definition else None,
         raw_value=row.raw_value_json,
         normalized_value=row.normalized_value_json,
+        display_value=format_field_value(
+            normalized_value=row.normalized_value_json,
+            raw_value=row.raw_value_json,
+            value_type=row.value_type,
+            unit_code=row.unit_code,
+        ),
         value_type=row.value_type,  # type: ignore[arg-type]
         unit_code=row.unit_code,
         scope=row.scope_json or {},
@@ -117,6 +126,8 @@ def requirement_summary(
     priority_status: str | None,
     evidence_count: int = 0,
     open_conflict_count: int = 0,
+    source_quote: str | None = None,
+    source_message_id: str | None = None,
 ) -> RequirementSummaryDto:
     return RequirementSummaryDto(
         requirement_id=str(row.id),
@@ -133,6 +144,8 @@ def requirement_summary(
         updated_at=row.updated_at,
         evidence_count=evidence_count,
         open_conflict_count=open_conflict_count,
+        source_quote=source_quote,
+        source_message_id=source_message_id,
     )
 
 
@@ -295,9 +308,15 @@ def question_plan_response(
     next_question_id: str | None,
     next_question_text: str | None,
 ) -> QuestionPlanResponse:
-    return QuestionPlanResponse(
-        plan_revision=plan_revision,
-        nodes=[
+    catalog = get_catalog()
+    node_dtos: list[QuestionNodeDto] = []
+    for node in nodes:
+        coverage = node.answer_coverage_json or {}
+        expected = tuple(coverage.get("expected_fields", []))
+        required = tuple(coverage.get("required_fields", expected)) or expected
+        covered = set(coverage.get("covered_fields", []))
+        missing = ordered_missing_fields(required, expected, covered)
+        node_dtos.append(
             QuestionNodeDto(
                 question_id=node.question_id,
                 dimension_code=node.dimension_code,  # type: ignore[arg-type]
@@ -307,10 +326,23 @@ def question_plan_response(
                 status=node.status,  # type: ignore[arg-type]
                 priority=node.priority,
                 position=node.position,
-                coverage=node.answer_coverage_json or {},
+                coverage=coverage,
+                missing_fields=[
+                    QuestionMissingFieldDto(
+                        field_code=code,
+                        label_zh=(
+                            catalog.get(code).label_zh if code in catalog else code
+                        ),
+                    )
+                    for code in missing
+                ],
+                partial=bool(coverage.get("partial", False)),
+                follow_up_asks=int(coverage.get("follow_up_asks", 0)),
             )
-            for node in nodes
-        ],
+        )
+    return QuestionPlanResponse(
+        plan_revision=plan_revision,
+        nodes=node_dtos,
         next_question_id=next_question_id,
         next_question_text=next_question_text,
     )

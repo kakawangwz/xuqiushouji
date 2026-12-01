@@ -209,6 +209,7 @@ class RequirementFieldDto(BaseModel):
     label_zh: str | None = None
     raw_value: Any = None
     normalized_value: Any = None
+    display_value: str | None = None
     value_type: ValueType
     unit_code: str | None = None
     scope: dict[str, Any] = Field(default_factory=dict)
@@ -261,6 +262,8 @@ class RequirementSummaryDto(BaseModel):
     updated_at: datetime
     evidence_count: int = 0
     open_conflict_count: int = 0
+    source_quote: str | None = None
+    source_message_id: str | None = None
 
 
 class RequirementStats(BaseModel):
@@ -372,6 +375,11 @@ class AuthorityVerificationDto(BaseModel):
 # --------------------------------------------------------------------------
 # Question plan
 # --------------------------------------------------------------------------
+class QuestionMissingFieldDto(BaseModel):
+    field_code: str
+    label_zh: str
+
+
 class QuestionNodeDto(BaseModel):
     question_id: str
     dimension_code: DimensionCode
@@ -380,6 +388,9 @@ class QuestionNodeDto(BaseModel):
     priority: int
     position: int
     coverage: dict[str, Any] = Field(default_factory=dict)
+    missing_fields: list[QuestionMissingFieldDto] = Field(default_factory=list)
+    partial: bool = False
+    follow_up_asks: int = 0
 
 
 class QuestionPlanResponse(BaseModel):

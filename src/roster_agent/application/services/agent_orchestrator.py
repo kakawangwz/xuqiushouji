@@ -17,21 +17,29 @@ from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Any
 
+from roster_agent.application.dto.reply import (
+    AssistantReplyGenerationRequest,
+    AssistantReplyRequest,
+    ReplyField,
+    ReplyLedgerItem,
+)
 from roster_agent.application.services.analysis_pipeline import (
     CommandKind,
     run_pipeline,
 )
+from roster_agent.application.services.assistant_reply_service import AssistantReplyService
 from roster_agent.application.services.authorization import AuthorizationService
 from roster_agent.application.services.conflict_service import ConflictService
 from roster_agent.application.services.context_builder import ContextBuilder
 from roster_agent.application.services.event_service import EventService
+from roster_agent.application.services.field_display import format_field_value
 from roster_agent.application.services.follow_up_service import FollowUpService
 from roster_agent.application.services.intent_field_analyzer import IntentFieldAnalyzer
 from roster_agent.application.services.question_plan_service import QuestionPlanService
 from roster_agent.application.services.requirement_service import RequirementService
 from roster_agent.application.services.response_composer import ResponseComposer
 from roster_agent.application.services.session_lease import LeaseHandle, SessionLeaseService
-from roster_agent.domain.catalog import CRITICAL_FIELD_CODES
+from roster_agent.domain.catalog import CRITICAL_FIELD_CODES, get_catalog
 from roster_agent.domain.enums import (
     AnalysisStatus,
     Intent,
@@ -51,6 +59,10 @@ from roster_agent.infrastructure.db.repositories.analysis_repository import Anal
 from roster_agent.infrastructure.db.repositories.job_repository import JobRepository
 from roster_agent.infrastructure.db.repositories.message_repository import MessageRepository
 from roster_agent.infrastructure.db.repositories.session_repository import SessionRepository
+from roster_agent.infrastructure.observability.logging import get_logger
+from roster_agent.infrastructure.observability.metrics import record_reply
+
+logger = get_logger(__name__)
 
 
 class ProcessStatus(StrEnum):
@@ -83,6 +95,7 @@ class AgentOrchestrator:
         context_builder: ContextBuilder,
         analyzer: IntentFieldAnalyzer,
         composer: ResponseComposer,
+        reply_service: AssistantReplyService,
         events: EventService,
         lease: SessionLeaseService,
         audit: AuditService,
@@ -100,6 +113,7 @@ class AgentOrchestrator:
         self.context_builder = context_builder
         self.analyzer = analyzer
         self.composer = composer
+        self.reply_service = reply_service
         self.events = events
         self.lease = lease
         self.audit = audit
@@ -275,6 +289,8 @@ class AgentOrchestrator:
         )
         self._compose_and_send(
             session=session,
+            message=message,
+            analysis=analysis,
             pipeline=pipeline,
             changed_count=len(changed),
         )
@@ -364,20 +380,194 @@ class AgentOrchestrator:
                 },
             )
 
-    def _compose_and_send(self, *, session: Session, pipeline: Any, changed_count: int) -> None:
+    @staticmethod
+    def _missing_reply_fields(selection: Any) -> tuple[ReplyField, ...]:
+        if selection is None:
+            return ()
+        catalog = get_catalog()
+        return tuple(
+            ReplyField(field_code=code, label_zh=catalog.get(code).label_zh)
+            for code in selection.missing_fields
+        )
+
+    def _mark_asked_if_needed(
+        self,
+        *,
+        session: Session,
+        selection: Any,
+        conflict_question: Any,
+        outcome: Any,
+    ) -> None:
+        """Only mark a planned question asked when the persisted reply asks it.
+
+        Safety, product-help and no-reply outcomes must not advance the plan.
+        """
+        if (
+            selection is not None
+            and conflict_question is None
+            and outcome.asked_question_id == selection.main.question_id
+        ):
+            self.question_plans.mark_asked(session, selection)
+
+    def _compose_and_send(
+        self,
+        *,
+        session: Session,
+        message: Message,
+        analysis: MessageAnalysis,
+        pipeline: Any,
+        changed_count: int,
+    ) -> None:
         conflict_question = self.conflicts.open_conflict_question(session)
         selection = self.question_plans.next_question(session, critical_fields=CRITICAL_FIELD_CODES)
-        reply = self.composer.compose(
+        intents = set(pipeline.proposal.all_intents())
+        missing_reply_fields = self._missing_reply_fields(selection)
+        fallback = self.composer.compose(
             session_status=session.status,
-            intents=set(pipeline.proposal.all_intents()),
+            intents=intents,
             selection=selection,
             captured_count=changed_count,
             conflict_question=conflict_question,
+            missing_field_labels=tuple(
+                field.label_zh or field.field_code for field in missing_reply_fields
+            ),
         )
-        if reply is None:
+        ledger = self.context_builder.build(
+            tenant_id=session.tenant_id,
+            session_id=session.id,
+            next_question=selection.main.text_zh if selection else None,
+        )
+        generation = AssistantReplyGenerationRequest(
+            message_text=message.content_redacted,
+            session_status=session.status,
+            scenario_type=session.scenario_type,
+            primary_intent=pipeline.proposal.primary_intent.value,
+            secondary_intents=tuple(item.value for item in pipeline.proposal.secondary_intents),
+            operation_types=self._operation_types(intents),
+            fields=tuple(
+                ReplyField(
+                    field_code=field.field_code,
+                    label_zh=field.label_zh,
+                    display_value=format_field_value(
+                        normalized_value=field.normalized_value,
+                        raw_value=field.raw_value,
+                        raw_text=field.raw_text,
+                        value_type=field.value_type.value,
+                        unit_code=field.unit_code,
+                    ),
+                    raw_text=field.raw_text,
+                )
+                for field in pipeline.fields
+            ),
+            missing_fields=missing_reply_fields,
+            ambiguities=tuple(
+                f"{item.dimension.value}/{item.field_code}: {item.reason}"
+                for item in pipeline.proposal.ambiguities
+            ),
+            risk_flags=tuple(pipeline.proposal.risk_flags),
+            confirmed_requirements=tuple(
+                ReplyLedgerItem(
+                    display_no=item.display_no,
+                    title=item.title,
+                    status=item.status,
+                )
+                for item in ledger.confirmed
+            ),
+            open_requirements=tuple(
+                ReplyLedgerItem(
+                    display_no=item.display_no,
+                    title=item.title,
+                    status=item.status,
+                )
+                for item in ledger.open_items
+            ),
+            question_id=selection.main.question_id if selection else None,
+            question_text=selection.main.text_zh if selection else None,
+            related_question_texts=tuple(
+                item.text_zh for item in selection.related if item.text_zh
+            )
+            if selection
+            else (),
+            captured_count=changed_count,
+        )
+        request = AssistantReplyRequest(
+            generation=generation,
+            intents=frozenset(intent.value for intent in intents),
+            fallback_reply=fallback,
+            allowed_values=tuple(
+                (
+                    field.field_code,
+                    str(
+                        field.normalized_value
+                        if field.normalized_value is not None
+                        else field.raw_value
+                        if field.raw_value is not None
+                        else field.raw_text
+                    ),
+                )
+                for field in pipeline.fields
+            ),
+            allowed_requirement_display_nos=tuple(
+                item.display_no for item in (*ledger.confirmed, *ledger.open_items)
+            ),
+        )
+        outcome = self.reply_service.compose(request)
+        reply_latency_ms = sum(attempt.latency_ms for attempt in outcome.attempts)
+        record_reply(
+            source=outcome.source,
+            fallback=outcome.fallback_used,
+            validation_error=outcome.validation_error,
+            dlp_blocked=outcome.dlp_blocked,
+            latency_ms=reply_latency_ms,
+        )
+        logger.info(
+            "reply.composed",
+            session_id=str(session.id),
+            message_id=str(message.id),
+            source=outcome.source,
+            fallback=outcome.fallback_used,
+            attempts=len(outcome.attempts),
+            latency_ms=reply_latency_ms,
+            validation_error=outcome.validation_error,
+            dlp_blocked=outcome.dlp_blocked,
+        )
+        for attempt in outcome.attempts:
+            self._record_llm_call(
+                tenant_id=session.tenant_id,
+                message_id=message.id,
+                analysis_id=analysis.id,
+                provider=attempt.provider,
+                model=attempt.model,
+                prompt_version=f"assistant_reply/{attempt.prompt_version}",
+                prompt_hash=attempt.prompt_hash,
+                schema_version=attempt.schema_version,
+                input_tokens=attempt.input_tokens,
+                output_tokens=attempt.output_tokens,
+                latency_ms=attempt.latency_ms,
+                status=attempt.status,
+                error_code=attempt.error_code,
+            )
+        if outcome.fallback_used:
+            self.audit.record(
+                tenant_id=session.tenant_id,
+                actor_user_id=message.actor_user_id,
+                action="reply.fallback",
+                resource_type="MESSAGE",
+                resource_id=message.id,
+                after={
+                    "reason": outcome.validation_error or "LLM_FAILED",
+                    "attempts": len(outcome.attempts),
+                    "dlp_blocked": outcome.dlp_blocked,
+                },
+            )
+        if outcome.text is None:
             return
-        if selection is not None and conflict_question is None:
-            self.question_plans.mark_asked(session, selection)
+        self._mark_asked_if_needed(
+            session=session,
+            selection=selection,
+            conflict_question=conflict_question,
+            outcome=outcome,
+        )
         order = self.sessions.allocate_message_order(session)
         assistant = Message(
             tenant_id=session.tenant_id,
@@ -385,8 +575,8 @@ class AgentOrchestrator:
             input_seq=None,
             message_order=order,
             sender_type=SenderType.ASSISTANT.value,
-            content_redacted=reply,
-            content_status="SAFE",
+            content_redacted=outcome.text,
+            content_status=outcome.content_status,
             processing_status=MessageProcessingStatus.COMPLETED.value,
             accepted_at=datetime.now(UTC),
             processed_at=datetime.now(UTC),
@@ -396,8 +586,22 @@ class AgentOrchestrator:
         self.events.emit(
             session,
             "agent.message.completed",
-            {"message_id": str(assistant.id), "content": reply},
+            {"message_id": str(assistant.id), "content": outcome.text},
         )
+
+    @staticmethod
+    def _operation_types(intents: set[Intent]) -> tuple[str, ...]:
+        mapping = {
+            Intent.ADD_REQUIREMENT: "CREATE",
+            Intent.MODIFY_REQUIREMENT: "UPDATE",
+            Intent.WITHDRAW_REQUIREMENT: "WITHDRAW",
+            Intent.CONFIRM_REQUIREMENT: "CONFIRM_SUGGESTION",
+            Intent.DEFER: "DEFER",
+            Intent.SKIP: "SKIP",
+            Intent.PAUSE_LISTEN: "LISTEN",
+            Intent.REPORT: "REPORT_SUGGESTION",
+        }
+        return tuple(sorted({mapping[intent] for intent in intents if intent in mapping}))
 
     def _complete_message(
         self, session: Session, message: Message, job: ProcessingJob, now: datetime

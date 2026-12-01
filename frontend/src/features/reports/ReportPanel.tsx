@@ -4,11 +4,20 @@ import { Alert, Button, Card, Descriptions, List, Modal, Space, Tag, Typography,
 import { api } from "../../shared/api/client";
 import type { ReportType } from "../../shared/api/types";
 import { queryKeys } from "../../app/queryClient";
+import { buildReportFilename, REPORT_TYPE_FILE_LABELS } from "./reportFilename";
+import { downloadMarkdown } from "./download";
 
-export function ReportPanel({ sessionId }: { sessionId: string }) {
+export function ReportPanel({
+  sessionId,
+  sessionTitle,
+}: {
+  sessionId: string;
+  sessionTitle: string;
+}) {
   const queryClient = useQueryClient();
   const [previewId, setPreviewId] = useState<string | null>(null);
   const [finalOpen, setFinalOpen] = useState(false);
+  const [downloading, setDownloading] = useState(false);
 
   const reportsQuery = useQuery({
     queryKey: queryKeys.reports(sessionId),
@@ -19,6 +28,31 @@ export function ReportPanel({ sessionId }: { sessionId: string }) {
     queryFn: () => api.getReportMarkdown(previewId as string),
     enabled: Boolean(previewId),
   });
+
+  const previewReport = reportsQuery.data?.find((report) => report.report_id === previewId);
+
+  const handleDownload = async () => {
+    if (!previewReport || downloading) return;
+    setDownloading(true);
+    try {
+      // Always fetch fresh so this download writes its own report.exported audit.
+      const markdown = await api.getReportMarkdown(previewReport.report_id);
+      downloadMarkdown({
+        filename: buildReportFilename({
+          sessionTitle,
+          reportType: previewReport.report_type,
+          reportVersion: previewReport.report_version,
+          generatedAt: new Date(previewReport.generated_at),
+          reportId: previewReport.report_id,
+        }),
+        content: markdown.content_md,
+      });
+    } catch (error) {
+      message.error((error as Error).message);
+    } finally {
+      setDownloading(false);
+    }
+  };
 
   const requestMutation = useMutation({
     mutationFn: (reportType: ReportType) =>
@@ -117,8 +151,21 @@ export function ReportPanel({ sessionId }: { sessionId: string }) {
         onCancel={() => setPreviewId(null)}
         footer={[
           <Button
-            key="copy"
+            key="download"
             type="primary"
+            onClick={handleDownload}
+            loading={downloading}
+            disabled={!previewReport}
+            aria-label={
+              previewReport
+                ? `下载 ${REPORT_TYPE_FILE_LABELS[previewReport.report_type] ?? previewReport.report_type} V${previewReport.report_version} Markdown`
+                : "下载 Markdown"
+            }
+          >
+            下载 Markdown
+          </Button>,
+          <Button
+            key="copy"
             onClick={async () => {
               await navigator.clipboard.writeText(markdownQuery.data?.content_md ?? "");
               message.success("Markdown 已复制");

@@ -68,11 +68,19 @@ export function QuestionPlanPanel({ sessionId }: { sessionId: string }) {
               <Tag color={node.status === "ENOUGH_INFO" ? "green" : node.status === "ASKED" ? "blue" : "default"}>
                 {NODE_STATUS_LABELS[node.status] ?? node.status}
               </Tag>
+              {node.partial ? <Tag color="orange">部分收集</Tag> : null}
               <Typography.Text>{dimensionLabel(node.dimension_code)}</Typography.Text>
               <Typography.Text type="secondary" style={{ fontSize: 12 }}>
                 {String(node.coverage.text_zh ?? "")}
               </Typography.Text>
             </Space>
+            {node.missing_fields.length > 0 &&
+            (node.status === "ASKED" || node.partial) ? (
+              <div className="meta-text" style={{ marginTop: 2 }}>
+                待补充：
+                {node.missing_fields.map((field) => field.label_zh || field.field_code).join("、")}
+              </div>
+            ) : null}
             <div style={{ marginTop: 4 }}>
               <Space size={4}>
                 <Button

@@ -21,6 +21,7 @@ class AnalysisFieldDto(BaseModel):
     raw_text: str
     raw_value: Any = None
     normalized_value: Any = None
+    display_value: str | None = None
     value_type: str
     unit_code: str | None = None
     scope: dict[str, Any] = Field(default_factory=dict)

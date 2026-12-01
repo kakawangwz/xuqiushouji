@@ -29,6 +29,19 @@ SUPPRESSED_STATUSES: frozenset[QuestionNodeStatus] = frozenset(
 ELIGIBLE_STATUSES: frozenset[QuestionNodeStatus] = frozenset(
     {QuestionNodeStatus.NOT_STARTED, QuestionNodeStatus.READY}
 )
+#: Maximum number of targeted follow-ups after the initial question.
+MAX_FOLLOW_UP_ASKS = 2
+
+
+def ordered_missing_fields(
+    required: tuple[str, ...], expected: tuple[str, ...], covered: set[str]
+) -> tuple[str, ...]:
+    """Return missing fields with unmet required fields first."""
+    ordered: list[str] = []
+    for field in (*required, *expected):
+        if field not in covered and field not in ordered:
+            ordered.append(field)
+    return tuple(ordered)
 
 
 @dataclass(frozen=True, slots=True)
@@ -40,6 +53,10 @@ class QuestionNodeView:
     position: int
     depends_on: tuple[str, ...] = ()
     expected_fields: tuple[str, ...] = ()
+    required_fields: tuple[str, ...] = ()
+    missing_fields: tuple[str, ...] = ()
+    follow_up_asks: int = 0
+    partial: bool = False
     coverage: float = 0.0
     critical_field_count: int = 0
     text_zh: str = ""
@@ -49,6 +66,8 @@ class QuestionNodeView:
 class QuestionSelection:
     main: QuestionNodeView
     related: tuple[QuestionNodeView, ...] = ()
+    missing_fields: tuple[str, ...] = ()
+    is_follow_up: bool = False
     reason: str = ""
     candidates_considered: int = 0
 
@@ -127,6 +146,8 @@ class QuestionPlanner:
             main = max(awaiting, key=lambda node: (node.priority, -node.position))
             return QuestionSelection(
                 main=main,
+                missing_fields=main.missing_fields,
+                is_follow_up=bool(main.missing_fields),
                 reason="AWAITING_ANSWER",
                 candidates_considered=len(awaiting),
             )

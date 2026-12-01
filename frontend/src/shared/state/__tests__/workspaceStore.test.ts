@@ -20,4 +20,14 @@ describe("workspaceStore", () => {
     useWorkspaceStore.getState().setSelectedRequirement("req-2");
     expect(useWorkspaceStore.getState().composerDraft).toBe("夜班至少 3 人");
   });
+
+  it("clears the pinned message without clearing the draft", () => {
+    useWorkspaceStore.getState().setComposerDraft("夜班至少 3 人");
+    useWorkspaceStore.getState().setSelectedMessage("msg-1");
+
+    useWorkspaceStore.getState().clearSelectedMessage();
+
+    expect(useWorkspaceStore.getState().selectedMessageId).toBeNull();
+    expect(useWorkspaceStore.getState().composerDraft).toBe("夜班至少 3 人");
+  });
 });

@@ -48,8 +48,9 @@ infrastructure/              SQLAlchemy models/repositories, auth, DLP, audit,
    `requirement_status_history`。
 8. `ConflictService` 确定性规则比对有效版本；`FollowUpService` 为制度敏感需求
    生成“缺制度依据”的待跟进项。
-9. `QuestionPlanService` 更新覆盖度、处理 DEFER；`ResponseComposer` 生成
-   “一个主要问题 + 最多两个同维度小问题”（LISTENING 不自动追问）。
+9. `QuestionPlanService` 更新覆盖度、处理 DEFER；`AssistantReplyService` 生成
+   “一个主要问题 + 最多两个同维度小问题”（LISTENING 不自动追问）；LLM 失败或
+   校验不通过时回退 `ResponseComposer` 模板。
 10. 提交前校验 `fencing_token`，推进 `next_process_input_seq`，写
     `analysis.completed` / `agent.message.completed` 事件。
 11. 任一步失败：事务回滚；新事务写 `FAILED_FINAL`/`RETRY_WAIT` 与
@@ -90,7 +91,42 @@ infrastructure/              SQLAlchemy models/repositories, auth, DLP, audit,
 - `audit_events`：登录、会话控制、消息接收/失败、纠正、确认、撤回、制度核验、
   冲突解决、报告生成、删除请求/审批/驳回/执行。
 
-## 7. 验证与运维（2026-12-01）
+## 7. 问题计划与追问推进（question_planning）
+
+- 模板 1.0.1 为每个问题定义 `required_fields`（原始问句最低限度要回答的字段）与
+  `expected_fields`（理想完整字段）；`required_fields` 必须是 `expected_fields` 的非空子集。
+- 新建会话选择同一模板下最新 `PUBLISHED` 版本；已有会话保持创建时的
+  `template_version`，不自动迁移。
+- 节点 `answer_coverage_json` 保存 `required_fields`、`expected_fields`、`covered_fields`、
+  `missing_fields`、`follow_up_asks`、`partial`；全部是 JSONB，无需数据库迁移。
+- 覆盖状态机：`expected_fields` 全量覆盖 → `ENOUGH_INFO`；仍有缺失时节点保持 `ASKED`，
+  下一轮只追问排序第一的缺失字段（required 优先）。同一节点最多连续追问 2 次；
+  第二次追问后仍缺则置 `ENOUGH_INFO`、`partial=true` 并保留 `missing_fields`，
+  随后问题计划前进。用户后续补充仍可清空缺失字段与 `partial`。
+- 追问轮次不把 related 问题标记为 `ASKED`；只有实际提出的主问题才推进该节点。
+- 问题计划 API 返回每个缺失字段的 code/中文标签、`partial` 与 `follow_up_asks`；
+  前端展示“待补充”和“部分收集”。
+
+## 8. 助手回复生成（assistant_reply）
+
+- substantive 助手回复由 `AssistantReplyService` 调用 LLM（prompt code
+  `assistant_reply`，版本 `v1.2.0`）；回复先确认理解，再给出本轮唯一主问题。
+- `reply_text` 全篇最多一个问号；确认句必须用陈述句；主问题原文含多个问句时，
+  模型必须压缩成一个问句。`AssistantReplyValidator` 仍按问号数量严格校验。
+- 存在待补充字段时，LLM 只追问排序第一的缺失字段，不重复完整主问题；
+  `ResponseComposer` 回退模板同样只问第一个缺失字段。
+- 单次超时 10 秒，最多 2 次尝试；超时/瞬时错误重试一次；仍失败或校验不通过时
+  回退 `ResponseComposer` 模板，消息仍可 `COMPLETED`。
+- 安全/控制类回复（跑题、越界、隐私）保持确定性话术；`PRODUCT_HELP` 使用确定性
+  产品能力介绍，不写入需求台账、不提出问题计划中的主问题；LISTENING/PAUSED
+  不自动追问。
+- 只有实际提出主问题的回复才把该问题节点标记为 `ASKED`；安全回复、产品帮助回复
+  和空回复不改变问题计划状态。
+- 回复文本在持久化前经 DLP 扫描；命中禁止类别回退模板，可脱敏类别保存脱敏文本。
+- `assistant_reply_enabled=false` 是 kill switch；无新增运行时依赖，LLM 调用仍在
+  Worker 内执行。reply 调用以 `assistant_reply/v1.2.0` 记录到 `llm_calls`。
+
+## 9. 验证与运维（2026-12-01）
 
 - 最终门禁：`pytest` 194 passed；`ruff`/`pyright` 0；冻结评测意图 1.000、关键字段 F1 1.000；
   DLP 10、冲突 21、安全矩阵（租户/角色/Prompt Injection/日志白名单）通过；

@@ -18,6 +18,7 @@ import type { FormInstance } from "antd";
 import { api, ApiError } from "../../shared/api/client";
 import type { RequirementDetail as RequirementDetailType } from "../../shared/api/types";
 import { AUTHORITY_LABELS, STATUS_LABELS, dimensionLabel } from "../../shared/labels";
+import { formatScope } from "../../shared/formatScope";
 import { AuthorityStatusBadge, PriorityBadge, StatusBadge, TypeBadge } from "../../shared/components/Badges";
 import { ErrorState, Loading } from "../../shared/components/StateViews";
 import { useAuth } from "../../shared/auth/AuthProvider";
@@ -192,8 +193,17 @@ export function RequirementDetailDrawer({
                         key={field.field_code}
                         label={`${field.label_zh ?? field.field_code}${field.critical ? "（关键）" : ""}`}
                       >
-                        {String(field.normalized_value ?? "")} {field.unit_code ?? ""}
+                        {field.display_value ??
+                          String(
+                            field.normalized_value ??
+                              field.raw_value ??
+                              field.field_status,
+                          )}
+                        {field.display_value || !field.unit_code
+                          ? ""
+                          : ` ${field.unit_code}`}
                         <TagStatus status={field.field_status} />
+                        <div className="meta-text">范围：{formatScope(field.scope)}</div>
                       </Descriptions.Item>
                     ))}
                   </Descriptions>

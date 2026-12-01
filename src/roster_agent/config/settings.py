@@ -55,6 +55,9 @@ class Settings(BaseSettings):
     llm_response_format: Literal["json_schema", "json_object"] = "json_schema"
     llm_max_tokens: int = 4096
     llm_timeout_seconds: float = 20.0
+    assistant_reply_enabled: bool = True
+    assistant_reply_timeout_seconds: float = Field(default=10.0, ge=1.0, le=60.0)
+    assistant_reply_max_attempts: int = Field(default=2, ge=1, le=3)
 
     dlp_ruleset_version: str = "dlp-2026-11"
     dlp_enforcement: Literal["block", "redact"] = "block"

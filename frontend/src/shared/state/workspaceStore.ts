@@ -7,6 +7,10 @@ export type WorkspaceTab = "requirements" | "conflicts" | "follow-ups" | "report
 
 interface WorkspaceState {
   selectedRequirementId: string | null;
+  /**
+   * null means "follow the latest user message". A non-null id pins the
+   * analysis panel to that historical message until the user returns to latest.
+   */
   selectedMessageId: string | null;
   selectedAnalysisId: string | null;
   activeTab: WorkspaceTab;
@@ -14,6 +18,7 @@ interface WorkspaceState {
   showQuestionPlan: boolean;
   setSelectedRequirement: (id: string | null) => void;
   setSelectedMessage: (id: string | null) => void;
+  clearSelectedMessage: () => void;
   setSelectedAnalysis: (id: string | null) => void;
   setActiveTab: (tab: WorkspaceTab) => void;
   setComposerDraft: (draft: string) => void;
@@ -30,6 +35,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set) => ({
   showQuestionPlan: true,
   setSelectedRequirement: (id) => set({ selectedRequirementId: id }),
   setSelectedMessage: (id) => set({ selectedMessageId: id }),
+  clearSelectedMessage: () => set({ selectedMessageId: null }),
   setSelectedAnalysis: (id) => set({ selectedAnalysisId: id }),
   setActiveTab: (tab) => set({ activeTab: tab }),
   setComposerDraft: (draft) => set({ composerDraft: draft }),

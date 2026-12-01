@@ -49,6 +49,8 @@ def _scope_for(text: str, *, shift: str | None = None) -> dict[str, Any]:
             scope["org_unit_label"] = label
             scope["org_unit_code"] = "WARD_GENERAL" if label == "普通病区" else label
             break
+    if shift is None:
+        shift = next((code for word, code in _SHIFT_WORDS.items() if word in text), None)
     if shift:
         scope["shift_code"] = shift
         scope["shift_label"] = next((word for word, code in _SHIFT_WORDS.items() if code == shift), shift)
@@ -272,6 +274,40 @@ def build_proposal(content: str) -> dict[str, Any]:
             constraint="SOFT",
             confidence="MEDIUM",
         )
+
+    # --- non-numeric pain point (deterministic demo/test case) --------------
+    if "手工排班" in content and ("费时间" in content or "难度大" in content):
+        pain = re.search(r"[^。；\n]*手工排班[^。；\n]*", content)
+        if pain:
+            ambiguous = "可能" in content
+            add_field(
+                dimension="CURRENT_PROCESS_PAIN_POINTS",
+                field_code="pain_point",
+                match=pain,
+                value=pain.group(0),
+                value_type="STRING",
+                unit_code=None,
+                scope={},
+                constraint="UNDETERMINED",
+                confidence="LOW" if ambiguous else "MEDIUM",
+                field_ambiguities=["表达含“可能”，需要确认"] if ambiguous else None,
+            )
+
+    # --- non-numeric goal (deterministic demo/test case) --------------------
+    if "希望" in content and any(word in content for word in ("减少", "提高", "公平")):
+        goal = re.search(r"[^。；\n]*希望[^。；\n]*", content)
+        if goal:
+            add_field(
+                dimension="GOAL_SCOPE",
+                field_code="goal_summary",
+                match=goal,
+                value=goal.group(0),
+                value_type="STRING",
+                unit_code=None,
+                scope={},
+                constraint="UNDETERMINED",
+                confidence="MEDIUM",
+            )
 
     # --- intents (ordered by first occurrence in the utterance) -------------
     detected: list[str] = []
