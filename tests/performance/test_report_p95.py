@@ -41,9 +41,7 @@ def _generate(settings, principal, session_id):
             idempotency_key=str(uuid.uuid4()),
         )
         started = time.perf_counter()
-        snapshot = svc.report_service.generate(
-            principal.tenant_id, uuid.UUID(request.report_request_id)
-        )
+        snapshot = svc.report_service.generate(principal.tenant_id, uuid.UUID(request.report_request_id))
         elapsed_ms = (time.perf_counter() - started) * 1000
         db.commit()
     return snapshot, elapsed_ms
@@ -65,6 +63,5 @@ def test_report_generation_p95(principal_bundle) -> None:
     index = max(0, math.ceil(0.95 * len(ordered)) - 1)
     p95 = ordered[index]
     assert p95 <= P95_LIMIT_MS, (
-        f"report generation P95 {p95:.1f}ms exceeds {P95_LIMIT_MS / 1000:.0f}s "
-        f"(samples={REPORT_SAMPLES})"
+        f"report generation P95 {p95:.1f}ms exceeds {P95_LIMIT_MS / 1000:.0f}s (samples={REPORT_SAMPLES})"
     )

@@ -49,10 +49,7 @@ def test_formats_range_value() -> None:
 
 
 def test_formats_array_and_object_values() -> None:
-    assert (
-        format_field_value(normalized_value=["护士", "医生"], value_type="ARRAY")
-        == "护士、医生"
-    )
+    assert format_field_value(normalized_value=["护士", "医生"], value_type="ARRAY") == "护士、医生"
     assert (
         format_field_value(
             normalized_value={"org_unit": "普通病区", "shift": "夜班"},
@@ -65,10 +62,7 @@ def test_formats_array_and_object_values() -> None:
 def test_formats_boolean_and_clock_values() -> None:
     assert format_field_value(normalized_value=True, value_type="BOOLEAN") == "是"
     assert format_field_value(normalized_value=False, value_type="BOOLEAN") == "否"
-    assert (
-        format_field_value(normalized_value="20:00", value_type="TIME", unit_code="CLOCK")
-        == "20:00"
-    )
+    assert format_field_value(normalized_value="20:00", value_type="TIME", unit_code="CLOCK") == "20:00"
 
 
 def test_returns_none_when_all_values_are_empty() -> None:

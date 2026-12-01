@@ -74,9 +74,7 @@ def _services(db, settings, *, with_orchestrator: bool = False):
     )
 
 
-def _wait_for_ready(
-    process: subprocess.Popen[str], ready_file: Path, *, timeout: float = 60.0
-) -> None:
+def _wait_for_ready(process: subprocess.Popen[str], ready_file: Path, *, timeout: float = 60.0) -> None:
     deadline = time.monotonic() + timeout
     while not ready_file.exists():
         if process.poll() is not None:
@@ -92,9 +90,7 @@ def _wait_for_ready(
         time.sleep(0.05)
 
 
-def test_killed_worker_rolls_back_and_new_fence_processes_exactly_once(
-    principal_bundle, tmp_path
-) -> None:
+def test_killed_worker_rolls_back_and_new_fence_processes_exactly_once(principal_bundle, tmp_path) -> None:
     settings, principal = principal_bundle
     with session_scope(principal.tenant_id) as db:
         services = _services(db, settings)

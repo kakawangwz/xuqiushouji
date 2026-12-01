@@ -96,9 +96,7 @@ def test_conflict_detected_resolved_and_follow_up_created(principal_bundle) -> N
         svc.requirements.session.flush()
         assert first.id != second.id
 
-        conflicts = svc.conflict_service.detect_for_session(
-            session, changed_requirement_ids={second.id}
-        )
+        conflicts = svc.conflict_service.detect_for_session(session, changed_requirement_ids={second.id})
         db.flush()
         assert conflicts, "two HARD values in the same scope must conflict"
         conflict = conflicts[0]

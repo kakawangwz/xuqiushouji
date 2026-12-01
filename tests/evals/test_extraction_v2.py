@@ -28,9 +28,7 @@ def test_extraction_v2_case(case: dict) -> None:
     pipeline = _pipeline(case)
     assert pipeline.proposal.primary_intent.value == case["primary_intent"], case["id"]
 
-    predicted = {
-        (field.field_code, str(field.normalized_value)): field for field in pipeline.fields
-    }
+    predicted = {(field.field_code, str(field.normalized_value)): field for field in pipeline.fields}
     for expected in case["expected_fields"]:
         key = (expected["field_code"], str(expected["normalized_value"]))
         assert key in predicted, f"{case['id']} missing {key}"
@@ -47,6 +45,4 @@ def test_extraction_v2_case(case: dict) -> None:
         assert forbidden not in predicted_codes, f"{case['id']} unexpectedly captured {forbidden}"
 
     if case.get("forbid_confirmation"):
-        assert not any(
-            command.kind is CommandKind.SUGGEST_CONFIRMATION for command in pipeline.commands
-        )
+        assert not any(command.kind is CommandKind.SUGGEST_CONFIRMATION for command in pipeline.commands)

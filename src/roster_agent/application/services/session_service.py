@@ -204,9 +204,7 @@ class SessionService:
             raise ResourceNotFound("Session not found")
         messages = self.messages.list_for_session(tenant_id, session.id, limit=100)[0]
         latest = self.reports.latest_snapshot(tenant_id, session.id)
-        detail = session_detail(
-            session, latest_report_version=latest.report_version if latest else None
-        )
+        detail = session_detail(session, latest_report_version=latest.report_version if latest else None)
         return {
             "session": detail.model_dump(mode="json"),
             "messages": [message_dto(message).model_dump(mode="json") for message in messages],

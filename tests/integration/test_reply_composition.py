@@ -105,9 +105,7 @@ def test_valid_llm_reply_is_used_and_recorded(principal_bundle) -> None:
     assert len(assistant) == 1
     assert assistant[0].content_redacted.startswith("已记录夜班至少 3 个护士")
     calls = _reply_calls(principal, settings, message_id)
-    assert [(row.status, row.prompt_version) for row in calls] == [
-        ("SUCCESS", "assistant_reply/v1.2.0")
-    ]
+    assert [(row.status, row.prompt_version) for row in calls] == [("SUCCESS", "assistant_reply/v1.2.0")]
 
 
 def test_retry_once_then_success(principal_bundle) -> None:
@@ -142,13 +140,17 @@ def test_two_failures_fall_back_and_audit(principal_bundle) -> None:
     calls = _reply_calls(principal, settings, message_id)
     assert [row.status for row in calls] == ["FAILED", "FAILED"]
     with session_scope(principal.tenant_id) as db:
-        actions = db.execute(
-            text(
-                "SELECT action FROM audit_events WHERE tenant_id = :tenant_id "
-                "AND resource_id = :message_id AND action = 'reply.fallback'"
-            ),
-            {"tenant_id": str(principal.tenant_id), "message_id": str(message_id)},
-        ).scalars().all()
+        actions = (
+            db.execute(
+                text(
+                    "SELECT action FROM audit_events WHERE tenant_id = :tenant_id "
+                    "AND resource_id = :message_id AND action = 'reply.fallback'"
+                ),
+                {"tenant_id": str(principal.tenant_id), "message_id": str(message_id)},
+            )
+            .scalars()
+            .all()
+        )
     assert actions == ["reply.fallback"]
 
 

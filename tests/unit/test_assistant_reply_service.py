@@ -124,7 +124,9 @@ def _error(*, retryable: bool = True, code: str = "LLM_PROVIDER_ERROR") -> Reply
     )
 
 
-def _service(generator: FakeGenerator, scanner: FakeScanner | None = None, **kwargs: Any) -> AssistantReplyService:
+def _service(
+    generator: FakeGenerator, scanner: FakeScanner | None = None, **kwargs: Any
+) -> AssistantReplyService:
     return AssistantReplyService(
         generator=generator,
         scanner=scanner or FakeScanner(),
@@ -312,9 +314,9 @@ def test_llm_reply_records_asked_question_id() -> None:
 
 
 def test_llm_reply_without_question_records_no_asked_question_id() -> None:
-    outcome = _service(
-        FakeGenerator([_result(_payload(used_question_id=None))])
-    ).compose(_request(question_id=None))
+    outcome = _service(FakeGenerator([_result(_payload(used_question_id=None))])).compose(
+        _request(question_id=None)
+    )
 
     assert outcome.source == "LLM"
     assert outcome.asked_question_id is None

@@ -68,13 +68,14 @@ jobs:
           uv run python -m roster_agent.config.seed
           --tenant-code pilot-hospital
           --template-code hospital_roster_general
-          --template-version 1.0.0
+          --template-version 1.0.1
           --with-demo-users
       - name: pytest
         run: uv run pytest -q --cov=src/roster_agent --cov=apps --cov-report=term-missing
 
   frontend:
-    runs-on: ubuntu-latest
+    # Playwright 1.56 does not support chromium on ubuntu-26.04.
+    runs-on: ubuntu-24.04
     defaults:
       run:
         working-directory: frontend

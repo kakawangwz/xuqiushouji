@@ -22,9 +22,7 @@ def render_reply_user_content(request: AssistantReplyGenerationRequest) -> str:
         for field_code, value in request.allowed_values:
             lines.append(f"- {field_code}: {value}")
     if request.allowed_requirement_display_nos:
-        lines.append(
-            "可引用的需求编号：" + "、".join(request.allowed_requirement_display_nos)
-        )
+        lines.append("可引用的需求编号：" + "、".join(request.allowed_requirement_display_nos))
     if request.missing_fields:
         lines.append("待补充字段（只追问第一个）：")
         for field in request.missing_fields:

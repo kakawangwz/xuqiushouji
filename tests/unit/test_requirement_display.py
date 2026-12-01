@@ -71,7 +71,4 @@ def test_description_formats_range() -> None:
         field_status="RECORDED",
     )
 
-    assert (
-        RequirementService._description([field])
-        == "effective_period: 2026-01-01 至 2026-12-31"
-    )
+    assert RequirementService._description([field]) == "effective_period: 2026-01-01 至 2026-12-31"

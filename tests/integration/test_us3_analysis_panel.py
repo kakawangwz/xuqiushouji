@@ -58,6 +58,5 @@ def test_analysis_dto_is_complete(principal_bundle) -> None:
             for row in svc.follow_ups.list_for_requirement(principal.tenant_id, requirement.id)
         ]
         assert any(
-            row.follow_up_type == "EXTERNAL_CONFIRMATION" and row.status == "OPEN"
-            for row in follow_ups
+            row.follow_up_type == "EXTERNAL_CONFIRMATION" and row.status == "OPEN" for row in follow_ups
         ), "EXTERNAL_CONFIRMATION_REQUIRED must create a follow-up"

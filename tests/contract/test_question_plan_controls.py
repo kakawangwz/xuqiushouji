@@ -15,9 +15,7 @@ def test_question_plan_and_session_controls(
     fixture = requirement_factory()
     session_id = str(fixture["session_id"])
 
-    plan = api_client.get(
-        f"{BASE}/sessions/{session_id}/question-plan", headers=business_headers
-    )
+    plan = api_client.get(f"{BASE}/sessions/{session_id}/question-plan", headers=business_headers)
     assert plan.status_code == 200, plan.text
     plan_body = plan.json()
     assert plan_body["plan_revision"] >= 1

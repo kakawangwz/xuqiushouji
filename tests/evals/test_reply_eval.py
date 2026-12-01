@@ -57,9 +57,7 @@ class CaseGenerator:
                 "reply_text": self.case.get("reply_text", "已记录当前需求。"),
                 "used_question_id": self.case.get("used_question_id"),
                 "referenced_values": self.case.get("referenced_values", []),
-                "referenced_requirement_display_nos": self.case.get(
-                    "referenced_requirement_display_nos", []
-                ),
+                "referenced_requirement_display_nos": self.case.get("referenced_requirement_display_nos", []),
             },
             provider="eval",
             model="eval",
@@ -83,9 +81,7 @@ class CaseScanner:
 
 def _request(case: dict) -> AssistantReplyRequest:
     question_id = case.get("question_id", "q-1")
-    question_text = case.get(
-        "question_text", "您希望按病区确认吗？" if question_id else None
-    )
+    question_text = case.get("question_text", "您希望按病区确认吗？" if question_id else None)
     generation = AssistantReplyGenerationRequest(
         message_text="普通病区夜班至少 3 个护士。",
         session_status="COLLECTING",
@@ -94,8 +90,7 @@ def _request(case: dict) -> AssistantReplyRequest:
         question_id=question_id,
         question_text=question_text,
         missing_fields=tuple(
-            ReplyField(field_code=code, label_zh=label)
-            for code, label in case.get("missing_fields", [])
+            ReplyField(field_code=code, label_zh=label) for code, label in case.get("missing_fields", [])
         ),
         timeout_seconds=10.0,
     )

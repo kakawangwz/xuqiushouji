@@ -67,9 +67,7 @@ def test_rejects_used_question_mismatch() -> None:
 
 
 def test_rejects_follow_up_that_ignores_first_missing_field() -> None:
-    request = _request(
-        missing_fields=(ReplyField(field_code="effective_period", label_zh="有效期"),)
-    )
+    request = _request(missing_fields=(ReplyField(field_code="effective_period", label_zh="有效期"),))
 
     _assert_code(
         _payload(reply_text="已记录。您希望按病区确认吗？"),
@@ -79,9 +77,7 @@ def test_rejects_follow_up_that_ignores_first_missing_field() -> None:
 
 
 def test_accepts_follow_up_mentioning_first_missing_field() -> None:
-    request = _request(
-        missing_fields=(ReplyField(field_code="effective_period", label_zh="有效期"),)
-    )
+    request = _request(missing_fields=(ReplyField(field_code="effective_period", label_zh="有效期"),))
 
     text = AssistantReplyValidator().validate(
         _payload(reply_text="已记录。这项需求的有效期希望覆盖多长时间？"),
@@ -106,9 +102,7 @@ def test_accepts_null_question_when_no_question_is_planned() -> None:
 
 
 def test_rejects_unknown_value() -> None:
-    payload = _payload(
-        referenced_values=[{"field_code": "minimum_staff", "value": 4}]
-    )
+    payload = _payload(referenced_values=[{"field_code": "minimum_staff", "value": 4}])
     _assert_code(payload, _request(), "REPLY_UNGROUNDED_VALUE")
 
 

@@ -134,9 +134,7 @@ class RequirementService:
         return self._create_new(session, message, analysis, dimension, fields)
 
     @staticmethod
-    def _ensure_capture_target(
-        session: Session, dimension: DimensionCode, target: Requirement
-    ) -> None:
+    def _ensure_capture_target(session: Session, dimension: DimensionCode, target: Requirement) -> None:
         if (
             target.tenant_id != session.tenant_id
             or target.session_id != session.id
@@ -187,9 +185,7 @@ class RequirementService:
             version = self.requirements.current_version(session.tenant_id, candidate.id)
             if version is None:
                 continue
-            values = self.requirements.field_values(
-                session.tenant_id, candidate.id, version.version_no
-            )
+            values = self.requirements.field_values(session.tenant_id, candidate.id, version.version_no)
             if not any(value.field_code in incoming_codes for value in values):
                 continue
             if not any(
@@ -266,13 +262,16 @@ class RequirementService:
         label = definition.label_zh if definition else primary.field_code
         scope = primary.scope_json or {}
         prefix = " ".join(str(scope[key]) for key in ("org_unit_label", "shift_label") if scope.get(key))
-        value = format_field_value(
-            normalized_value=primary.normalized_value_json,
-            raw_value=primary.raw_value_json,
-            raw_text=primary.raw_text,
-            value_type=primary.value_type,
-            unit_code=primary.unit_code,
-        ) or primary.field_status
+        value = (
+            format_field_value(
+                normalized_value=primary.normalized_value_json,
+                raw_value=primary.raw_value_json,
+                raw_text=primary.raw_text,
+                value_type=primary.value_type,
+                unit_code=primary.unit_code,
+            )
+            or primary.field_status
+        )
         title = f"{prefix} {label}：{value}".strip()
         return title[:300]
 
@@ -993,9 +992,7 @@ class RequirementService:
             if version is None:
                 continue
             evidence_rows = self.evidences.list_for_requirement(tenant_id, row.id)
-            source_quote, source_message_id = select_source_quote(
-                evidence_rows, version.version_no
-            )
+            source_quote, source_message_id = select_source_quote(evidence_rows, version.version_no)
             result.append(
                 requirement_summary(
                     row,
@@ -1024,9 +1021,7 @@ class RequirementService:
         requirement, _session = self._load(principal, requirement_id)
         return self._detail(principal.tenant_id, requirement)
 
-    def emergency_detail(
-        self, tenant_id: uuid.UUID, requirement_id: uuid.UUID
-    ) -> RequirementDetailDto:
+    def emergency_detail(self, tenant_id: uuid.UUID, requirement_id: uuid.UUID) -> RequirementDetailDto:
         """Read-only detail for an approved emergency access (T159)."""
         requirement = self.requirements.get(tenant_id, requirement_id)
         if requirement is None:
@@ -1043,9 +1038,7 @@ class RequirementService:
             for v in versions
         }
         evidence_rows = self.evidences.list_for_requirement(tenant_id, requirement.id)
-        source_quote, source_message_id = select_source_quote(
-            evidence_rows, version.version_no
-        )
+        source_quote, source_message_id = select_source_quote(evidence_rows, version.version_no)
         conflict_pairs: list[tuple[Conflict, list[ConflictRequirement]]] = []
         if self.conflicts is not None:
             for link in self._conflict_links(tenant_id, requirement.id):

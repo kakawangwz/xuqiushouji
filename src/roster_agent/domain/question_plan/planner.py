@@ -38,9 +38,9 @@ def ordered_missing_fields(
 ) -> tuple[str, ...]:
     """Return missing fields with unmet required fields first."""
     ordered: list[str] = []
-    for field in (*required, *expected):
-        if field not in covered and field not in ordered:
-            ordered.append(field)
+    for field_code in (*required, *expected):
+        if field_code not in covered and field_code not in ordered:
+            ordered.append(field_code)
     return tuple(ordered)
 
 

@@ -273,9 +273,7 @@ class AgentOrchestrator:
                 if requirement is not None:
                     self.follow_ups.ensure_authority_follow_up(session, requirement)
                     if external_confirmation:
-                        self.follow_ups.ensure_external_confirmation(
-                            session, requirement, role=None
-                        )
+                        self.follow_ups.ensure_external_confirmation(session, requirement, role=None)
 
         self.events.emit(
             session,
@@ -428,9 +426,7 @@ class AgentOrchestrator:
             selection=selection,
             captured_count=changed_count,
             conflict_question=conflict_question,
-            missing_field_labels=tuple(
-                field.label_zh or field.field_code for field in missing_reply_fields
-            ),
+            missing_field_labels=tuple(field.label_zh or field.field_code for field in missing_reply_fields),
         )
         ledger = self.context_builder.build(
             tenant_id=session.tenant_id,
@@ -483,9 +479,7 @@ class AgentOrchestrator:
             ),
             question_id=selection.main.question_id if selection else None,
             question_text=selection.main.text_zh if selection else None,
-            related_question_texts=tuple(
-                item.text_zh for item in selection.related if item.text_zh
-            )
+            related_question_texts=tuple(item.text_zh for item in selection.related if item.text_zh)
             if selection
             else (),
             captured_count=changed_count,

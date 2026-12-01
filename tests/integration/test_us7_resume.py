@@ -56,9 +56,7 @@ def test_scenario_scoping_and_resume_consistency(principal_bundle) -> None:
         assert restore.consistency.consistent is True
 
         restore_again = svc.session_service.restore(principal, narrow_id)
-        assert [m.message_id for m in restore.messages] == [
-            m.message_id for m in restore_again.messages
-        ]
+        assert [m.message_id for m in restore.messages] == [m.message_id for m in restore_again.messages]
         assert [m.message_order for m in restore.messages] == [
             m.message_order for m in restore_again.messages
         ]

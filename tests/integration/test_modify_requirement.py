@@ -55,9 +55,7 @@ def principal_bundle():
     return settings, principal
 
 
-def _create_session_and_first_requirement(
-    settings, principal
-) -> tuple[uuid.UUID, uuid.UUID, str]:
+def _create_session_and_first_requirement(settings, principal) -> tuple[uuid.UUID, uuid.UUID, str]:
     with session_scope(principal.tenant_id) as db:
         services = build_services(
             db, settings=settings, dispatcher=NullDispatcher(), llm_provider=MockProvider()
@@ -133,9 +131,7 @@ def _send_and_process_modify(settings, principal, session_id, provider: MockProv
         services.lease_service.release(handle)
 
 
-def _assert_single_requirement_updated_to_v2(
-    settings, principal, session_id, requirement_id
-) -> None:
+def _assert_single_requirement_updated_to_v2(settings, principal, session_id, requirement_id) -> None:
     with session_scope(principal.tenant_id) as db:
         services = build_services(db, settings=settings, dispatcher=NullDispatcher())
         requirements = services.requirements.list_for_session(principal.tenant_id, session_id)
@@ -162,27 +158,19 @@ def _assert_single_requirement_updated_to_v2(
 
 def test_modify_with_explicit_reference_appends_version(principal_bundle) -> None:
     settings, principal = principal_bundle
-    session_id, requirement_id, display_no = _create_session_and_first_requirement(
-        settings, principal
-    )
+    session_id, requirement_id, display_no = _create_session_and_first_requirement(settings, principal)
     payload = build_proposal(MODIFY)
     payload["requirement_references"] = [
         {"display_no": display_no, "reference_reason": "用户在修改既有夜班人数"}
     ]
-    _send_and_process_modify(
-        settings, principal, session_id, MockProvider(canned={MODIFY: payload})
-    )
+    _send_and_process_modify(settings, principal, session_id, MockProvider(canned={MODIFY: payload}))
     _assert_single_requirement_updated_to_v2(settings, principal, session_id, requirement_id)
 
 
 def test_modify_without_references_resolves_unique_target(principal_bundle) -> None:
     settings, principal = principal_bundle
-    session_id, requirement_id, _display_no = _create_session_and_first_requirement(
-        settings, principal
-    )
+    session_id, requirement_id, _display_no = _create_session_and_first_requirement(settings, principal)
     payload = build_proposal(MODIFY)
     payload["requirement_references"] = []
-    _send_and_process_modify(
-        settings, principal, session_id, MockProvider(canned={MODIFY: payload})
-    )
+    _send_and_process_modify(settings, principal, session_id, MockProvider(canned={MODIFY: payload}))
     _assert_single_requirement_updated_to_v2(settings, principal, session_id, requirement_id)

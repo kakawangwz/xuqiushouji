@@ -43,9 +43,7 @@ def second_tenant_user(principal_bundle) -> None:
     engine = create_engine(settings.migration_database_url, future=True)
     try:
         with OrmSession(engine) as db:
-            tenant = db.execute(
-                select(Tenant).where(Tenant.code == OTHER_TENANT_CODE)
-            ).scalar_one_or_none()
+            tenant = db.execute(select(Tenant).where(Tenant.code == OTHER_TENANT_CODE)).scalar_one_or_none()
             if tenant is None:
                 tenant = Tenant(
                     code=OTHER_TENANT_CODE,
@@ -143,9 +141,7 @@ def test_second_tenant_user_is_isolated(
     assert own.status_code == 200
 
     # Cross-tenant reads and writes return 404, never 403/200: existence is not disclosed.
-    session_response = api_client.get(
-        f"{BASE}/sessions/{session_id}", headers=second_tenant_headers
-    )
+    session_response = api_client.get(f"{BASE}/sessions/{session_id}", headers=second_tenant_headers)
     assert session_response.status_code == 404
     assert session_response.json()["code"] == "RESOURCE_NOT_FOUND"
 
@@ -212,9 +208,7 @@ def test_unit_manager_cannot_create_out_of_scope_label_session(
     assert response.json()["code"] == "FORBIDDEN"
 
 
-def test_unit_manager_can_create_known_label_session(
-    api_client, business_headers: dict[str, str]
-) -> None:
+def test_unit_manager_can_create_known_label_session(api_client, business_headers: dict[str, str]) -> None:
     response = api_client.post(
         f"{BASE}/sessions",
         headers={**business_headers, "Idempotency-Key": str(uuid.uuid4())},
