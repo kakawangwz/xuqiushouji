@@ -100,7 +100,7 @@ def test_create_session_is_idempotent(client: TestClient, auth_headers: dict[str
     assert first.status_code == second.status_code == 201
     assert first.json()["session_id"] == second.json()["session_id"]
     assert first.json()["status"] == "INIT"
-    assert first.json()["template_version"] == "1.0.0"
+    assert first.json()["template_version"] == "1.0.1"
 
 
 def test_message_requires_idempotency_key(client: TestClient, auth_headers: dict[str, str]) -> None:

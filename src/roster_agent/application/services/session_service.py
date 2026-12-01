@@ -116,9 +116,9 @@ class SessionService:
             existing = self.sessions.by_idempotency(principal.tenant_id, principal.user_id, idempotency_key)
             if existing is not None:
                 return self._created_response(existing)
-        template = self.references.template(template_code, "1.0.0")
+        template = self.references.latest_template(template_code)
         if template is None:
-            template = self.references.latest_template(template_code)
+            template = self.references.template(template_code, "1.0.0")
         if template is None:
             raise DomainError("Template is not seeded", details={"template_code": template_code})
         session = Session(

@@ -12,6 +12,7 @@ from roster_agent.application.dto.analysis_dto import (
     AnalysisResponse,
 )
 from roster_agent.application.services.authorization import AuthorizationService
+from roster_agent.application.services.field_display import format_field_value
 from roster_agent.domain.catalog import get_catalog
 from roster_agent.domain.enums import DIMENSION_LABELS_ZH, DimensionCode, FieldStatus, Intent
 from roster_agent.domain.errors import ResourceNotFound
@@ -77,6 +78,13 @@ class AnalysisQueryService:
                     raw_text=field.raw_text,
                     raw_value=field.raw_value_json,
                     normalized_value=field.normalized_value_json,
+                    display_value=format_field_value(
+                        normalized_value=field.normalized_value_json,
+                        raw_value=field.raw_value_json,
+                        raw_text=field.raw_text,
+                        value_type=field.value_type,
+                        unit_code=field.unit_code,
+                    ),
                     value_type=field.value_type,
                     unit_code=field.unit_code,
                     scope=field.scope_json or {},

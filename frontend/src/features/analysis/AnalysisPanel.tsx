@@ -4,6 +4,7 @@ import { Alert, Button, Card, Descriptions, Empty, Space, Table, Tag, Typography
 import { api } from "../../shared/api/client";
 import type { AnalysisField } from "../../shared/api/types";
 import { dimensionLabel } from "../../shared/labels";
+import { formatScope } from "../../shared/formatScope";
 import { ErrorState, Loading } from "../../shared/components/StateViews";
 import { FieldCorrectionForm } from "./FieldCorrectionForm";
 import { queryKeys } from "../../app/queryClient";
@@ -21,9 +22,15 @@ const NEXT_ACTION_LABELS: Record<string, string> = {
 export function AnalysisPanel({
   messageId,
   onLocateMessage,
+  isPinned = false,
+  hasNewer = false,
+  onReturnLatest,
 }: {
   messageId: string | null;
   onLocateMessage?: (messageId: string) => void;
+  isPinned?: boolean;
+  hasNewer?: boolean;
+  onReturnLatest?: () => void;
 }) {
   const queryClient = useQueryClient();
   const [editing, setEditing] = useState<AnalysisField | null>(null);
@@ -51,6 +58,35 @@ export function AnalysisPanel({
 
   return (
     <Space direction="vertical" style={{ width: "100%" }}>
+      {isPinned ? (
+        <Alert
+          type={hasNewer ? "warning" : "info"}
+          showIcon
+          message="正在查看历史解析"
+          description={hasNewer ? "有新解析，回到最新" : undefined}
+          action={
+            onReturnLatest ? (
+              <Button size="small" onClick={onReturnLatest}>
+                回到最新
+              </Button>
+            ) : null
+          }
+        />
+      ) : hasNewer ? (
+        <Alert
+          type="warning"
+          showIcon
+          message="有新解析，回到最新"
+          action={
+            onReturnLatest ? (
+              <Button size="small" onClick={onReturnLatest}>
+                回到最新
+              </Button>
+            ) : null
+          }
+        />
+      ) : null}
+
       <Card size="small" title="本轮意图理解">
         <Descriptions column={1} size="small">
           <Descriptions.Item label="主意图">{current.primary_intent ?? "—"}</Descriptions.Item>
@@ -140,11 +176,30 @@ export function AnalysisPanel({
             },
             {
               title: "值",
+              render: (_, row) => {
+                const value =
+                  row.display_value ??
+                  row.normalized_value ??
+                  row.raw_value ??
+                  row.raw_text;
+                if (value === null || value === undefined || value === "") {
+                  return <span className="meta-text">{row.field_status}</span>;
+                }
+                const suffix = row.display_value || !row.unit_code ? "" : ` ${row.unit_code}`;
+                return (
+                  <span>
+                    {String(value)}
+                    {suffix}
+                  </span>
+                );
+              },
+            },
+            {
+              title: "范围",
               render: (_, row) => (
-                <span>
-                  {String(row.normalized_value ?? "")} {row.unit_code ?? ""}
-                </span>
+                <span className="meta-text">{formatScope(row.scope)}</span>
               ),
+              width: 150,
             },
             { title: "置信", dataIndex: "confidence_level", width: 72 },
             { title: "状态", dataIndex: "field_status", width: 96 },

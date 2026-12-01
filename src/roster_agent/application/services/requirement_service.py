@@ -28,10 +28,12 @@ from roster_agent.application.dto.api_models import (
 from roster_agent.application.services.authorization import AuthorizationService
 from roster_agent.application.services.event_service import EventService
 from roster_agent.application.services.evidence_service import EvidenceService
+from roster_agent.application.services.field_display import format_field_value
 from roster_agent.application.services.presenters import (
     requirement_detail,
     requirement_summary,
 )
+from roster_agent.application.services.source_quote import select_source_quote
 from roster_agent.domain.catalog import FieldCatalog, get_catalog
 from roster_agent.domain.enums import (
     ActorType,
@@ -264,9 +266,14 @@ class RequirementService:
         label = definition.label_zh if definition else primary.field_code
         scope = primary.scope_json or {}
         prefix = " ".join(str(scope[key]) for key in ("org_unit_label", "shift_label") if scope.get(key))
-        value = primary.normalized_value_json
-        suffix = f" {primary.unit_code}" if primary.unit_code and primary.unit_code != "CLOCK" else ""
-        title = f"{prefix} {label}：{value}{suffix}".strip()
+        value = format_field_value(
+            normalized_value=primary.normalized_value_json,
+            raw_value=primary.raw_value_json,
+            raw_text=primary.raw_text,
+            value_type=primary.value_type,
+            unit_code=primary.unit_code,
+        ) or primary.field_status
+        title = f"{prefix} {label}：{value}".strip()
         return title[:300]
 
     def _create_new(
@@ -489,7 +496,17 @@ class RequirementService:
 
     @staticmethod
     def _description(fields: list[ExtractedField]) -> str:
-        return "\n".join(f"{field.field_code}: {field.raw_text}" for field in fields)[:20000]
+        lines = []
+        for field in fields:
+            value = format_field_value(
+                normalized_value=field.normalized_value_json,
+                raw_value=field.raw_value_json,
+                raw_text=field.raw_text,
+                value_type=field.value_type,
+                unit_code=field.unit_code,
+            )
+            lines.append(f"{field.field_code}: {value or field.field_status}")
+        return "\n".join(lines)[:20000]
 
     @staticmethod
     def _constraint(fields: list[ExtractedField]) -> str:
@@ -975,7 +992,10 @@ class RequirementService:
             version = self.requirements.current_version(tenant_id, row.id)
             if version is None:
                 continue
-            evidence_count = len(self.evidences.list_for_requirement(tenant_id, row.id))
+            evidence_rows = self.evidences.list_for_requirement(tenant_id, row.id)
+            source_quote, source_message_id = select_source_quote(
+                evidence_rows, version.version_no
+            )
             result.append(
                 requirement_summary(
                     row,
@@ -984,7 +1004,9 @@ class RequirementService:
                     constraint_type=version.constraint_type,
                     priority=version.priority,
                     priority_status=version.priority_status,
-                    evidence_count=evidence_count,
+                    evidence_count=len(evidence_rows),
+                    source_quote=source_quote,
+                    source_message_id=source_message_id,
                 )
             )
         return result
@@ -1021,6 +1043,9 @@ class RequirementService:
             for v in versions
         }
         evidence_rows = self.evidences.list_for_requirement(tenant_id, requirement.id)
+        source_quote, source_message_id = select_source_quote(
+            evidence_rows, version.version_no
+        )
         conflict_pairs: list[tuple[Conflict, list[ConflictRequirement]]] = []
         if self.conflicts is not None:
             for link in self._conflict_links(tenant_id, requirement.id):
@@ -1036,6 +1061,8 @@ class RequirementService:
             priority_status=version.priority_status,
             evidence_count=len(evidence_rows),
             open_conflict_count=sum(1 for c, _ in conflict_pairs if c.status == ConflictStatus.OPEN.value),
+            source_quote=source_quote,
+            source_message_id=source_message_id,
         )
         return requirement_detail(
             summary=summary,

@@ -41,11 +41,11 @@ uv sync --all-extras
 uv run alembic upgrade head
 uv run python -m roster_agent.config.migration_check
 
-# 3. 种子：租户、模板 V1.0.0、演示账号
+# 3. 种子：租户、模板 V1.0.1、演示账号（新建会话自动使用最新 PUBLISHED 模板）
 uv run python -m roster_agent.config.seed \
   --tenant-code pilot-hospital \
   --template-code hospital_roster_general \
-  --template-version 1.0.0 \
+  --template-version 1.0.1 \
   --with-demo-users
 
 # 4. API

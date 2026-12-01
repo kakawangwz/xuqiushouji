@@ -117,7 +117,10 @@ class ReferenceRepository:
     def latest_template(self, template_code: str) -> QuestionTemplateVersion | None:
         stmt = (
             select(QuestionTemplateVersion)
-            .where(QuestionTemplateVersion.template_code == template_code)
+            .where(
+                QuestionTemplateVersion.template_code == template_code,
+                QuestionTemplateVersion.status == "PUBLISHED",
+            )
             .order_by(QuestionTemplateVersion.published_at.desc())
             .limit(1)
         )

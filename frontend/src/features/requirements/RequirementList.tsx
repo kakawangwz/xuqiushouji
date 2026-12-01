@@ -32,10 +32,12 @@ export function RequirementList({
   sessionId,
   selectedId,
   onSelect,
+  onLocateSource,
 }: {
   sessionId: string;
   selectedId: string | null;
   onSelect: (requirement: RequirementSummary) => void;
+  onLocateSource?: (messageId: string) => void;
 }) {
   const [filters, setFilters] = useState<Filters>({
     status: [],
@@ -208,6 +210,26 @@ export function RequirementList({
               <Typography.Text strong>
                 {item.display_no} · {item.title}
               </Typography.Text>
+              {item.source_quote ? (
+                <div
+                  className="meta-text"
+                  style={{ marginTop: 6, display: "flex", alignItems: "center", gap: 8 }}
+                >
+                  <span>“{item.source_quote}”</span>
+                  {item.source_message_id && onLocateSource ? (
+                    <Button
+                      size="small"
+                      type="link"
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        onLocateSource(item.source_message_id as string);
+                      }}
+                    >
+                      查看原话
+                    </Button>
+                  ) : null}
+                </div>
+              ) : null}
               <div className="badge-row" style={{ marginTop: 6 }}>
                 <TypeBadge type={item.requirement_type} />
                 <StatusBadge status={item.status} />

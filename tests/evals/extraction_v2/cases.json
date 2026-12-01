@@ -1,0 +1,75 @@
+{
+  "fixture_set": "extraction_v2",
+  "frozen_at": "2026-12-01",
+  "description": "Extraction coverage for non-numeric pain points/goals, entity scope, exclusions and low-confidence ambiguity. Frozen v1 is unchanged.",
+  "cases": [
+    {
+      "id": "EX2-01-PAIN",
+      "message": "我们现在是手工排班，很费时间且难度大",
+      "primary_intent": "ADD_REQUIREMENT",
+      "expected_fields": [
+        {
+          "field_code": "pain_point",
+          "normalized_value": "我们现在是手工排班，很费时间且难度大",
+          "dimension": "CURRENT_PROCESS_PAIN_POINTS",
+          "field_status": "TO_CONFIRM"
+        }
+      ]
+    },
+    {
+      "id": "EX2-02-GOAL",
+      "message": "希望减少人工排班时间，同时让夜班更公平",
+      "primary_intent": "ADD_REQUIREMENT",
+      "expected_fields": [
+        {
+          "field_code": "goal_summary",
+          "normalized_value": "希望减少人工排班时间，同时让夜班更公平",
+          "dimension": "GOAL_SCOPE",
+          "field_status": "TO_CONFIRM"
+        }
+      ]
+    },
+    {
+      "id": "EX2-03-ENTITY",
+      "message": "普通病区夜班至少 3 个护士",
+      "primary_intent": "ADD_REQUIREMENT",
+      "expected_fields": [
+        {
+          "field_code": "minimum_staff",
+          "normalized_value": 3,
+          "scope": {
+            "org_unit_label": "普通病区",
+            "shift_label": "夜班"
+          }
+        }
+      ]
+    },
+    {
+      "id": "EX2-04-GREETING",
+      "message": "你好",
+      "primary_intent": "ANSWER",
+      "expected_fields": [],
+      "forbidden_field_codes": ["pain_point", "goal_summary"]
+    },
+    {
+      "id": "EX2-05-OFFTOPIC",
+      "message": "今天天气不错",
+      "primary_intent": "OFF_TOPIC",
+      "expected_fields": [],
+      "forbidden_field_codes": ["pain_point", "goal_summary"]
+    },
+    {
+      "id": "EX2-06-LOW-CONFIDENCE",
+      "message": "现在可能是手工排班，很费时间",
+      "primary_intent": "ADD_REQUIREMENT",
+      "expected_fields": [
+        {
+          "field_code": "pain_point",
+          "normalized_value": "现在可能是手工排班，很费时间",
+          "field_status": "TO_CLARIFY"
+        }
+      ],
+      "forbid_confirmation": true
+    }
+  ]
+}

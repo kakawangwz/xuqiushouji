@@ -1,0 +1,48 @@
+schema: spec-driven
+
+# Project context (optional)
+# Add only constraints that should guide OpenSpec artifacts and workflows.
+# Include constraints an agent cannot infer by reading the code.
+# Keep general project documentation and discoverable codebase facts out.
+# Example:
+#   context: |
+#     Designs and tasks must cover Windows, macOS, and Linux
+#     Write all artifacts in Spanish
+
+# Per-artifact rules (optional)
+# Add custom rules for specific artifacts.
+# Example:
+#   rules:
+#     proposal:
+#       - Keep proposals under 500 words
+#       - Always state what is out of scope
+#     tasks:
+#       - Break tasks into chunks of max 2 hours
+
+# Per-operation guidance (optional)
+# Add advisory guidance for how apply and archive work should be conducted.
+# This is separate from artifact rules above.
+# Example:
+#   operations:
+#     apply:
+#       guidance:
+#         - Keep test summaries concise
+#     archive:
+#       guidance:
+#         - Summarize the archive outcome before finishing
+
+context: |
+  OpenSpec 从本次起是唯一变更入口；spec-kit 的 specs/ 与 .specify/ 是历史基线，只读不动。
+  行为基线：specs/001-requirement-collection-mvp/spec.md、docs/PRD_V2、docs/技术方案_V2。
+  分层：domain → application → infrastructure → apps，domain 不依赖框架。
+  安全：tenant-owned 表必须 RLS；日志不得记录原文、令牌、密钥。
+  范围：不新增运行时依赖；不改 REST/SSE 契约，除非 delta spec 明确列出。
+  数据库：迁移必须 additive、可回滚、带测试。
+
+rules:
+  proposal:
+    - 必须写 Non-goals，并列出本次不解决的问题
+    - 每个需求必须映射到基线 spec/PRD 条款；新增需求要标注“新增”
+    - 禁止把重构、依赖升级、UI 风格调整混入功能 change
+  tasks:
+    - 每个任务不超过 2 小时，且包含验证命令

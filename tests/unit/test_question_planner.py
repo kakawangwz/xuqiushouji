@@ -100,6 +100,26 @@ def test_asked_question_remains_current_until_answered() -> None:
     assert selection.reason == "AWAITING_ANSWER"
 
 
+def test_asked_node_returns_missing_fields_as_follow_up() -> None:
+    asked = QuestionNodeView(
+        question_id="asked",
+        dimension_code=DimensionCode.GOAL_SCOPE,
+        status=QuestionNodeStatus.ASKED,
+        priority=90,
+        position=1,
+        missing_fields=("effective_period", "success_criteria"),
+        follow_up_asks=1,
+    )
+
+    selection = P.select_next((asked,))
+
+    assert selection is not None
+    assert selection.main.question_id == "asked"
+    assert selection.missing_fields == ("effective_period", "success_criteria")
+    assert selection.is_follow_up is True
+    assert selection.reason == "AWAITING_ANSWER"
+
+
 def test_nothing_eligible_returns_none() -> None:
     assert (
         P.select_next(

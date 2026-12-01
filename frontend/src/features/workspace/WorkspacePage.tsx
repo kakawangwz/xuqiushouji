@@ -19,6 +19,7 @@ import { ConflictPanel } from "../conflicts/ConflictPanel";
 import { ReportPanel } from "../reports/ReportPanel";
 import { useWorkspaceStore } from "../../shared/state/workspaceStore";
 import { queryKeys } from "../../app/queryClient";
+import { deriveAnalysisSelection } from "./analysisSelection";
 
 export function WorkspacePage() {
   const { sessionId = "" } = useParams();
@@ -32,6 +33,7 @@ export function WorkspacePage() {
   const setSelectedRequirement = useWorkspaceStore((state) => state.setSelectedRequirement);
   const selectedMessageId = useWorkspaceStore((state) => state.selectedMessageId);
   const setSelectedMessage = useWorkspaceStore((state) => state.setSelectedMessage);
+  const clearSelectedMessage = useWorkspaceStore((state) => state.clearSelectedMessage);
 
   const sessionQuery = useQuery({
     queryKey: queryKeys.session(sessionId),
@@ -43,6 +45,12 @@ export function WorkspacePage() {
     queryFn: () => api.listMessages(sessionId),
     enabled: Boolean(sessionId),
   });
+
+  useEffect(() => {
+    // A pinned message belongs to the session where it was selected. Do not
+    // let it leak into another session; keep draft/requirement/tab state.
+    clearSelectedMessage();
+  }, [sessionId, clearSelectedMessage]);
 
   useEffect(() => {
     if (!sessionId) return;
@@ -91,8 +99,14 @@ export function WorkspacePage() {
   if (!session) return null;
 
   const messages = messagesQuery.data?.items ?? [];
-  const latestUserMessage = [...messages].reverse().find((item) => item.sender_type === "USER");
-  const analysisMessageId = selectedMessageId ?? latestUserMessage?.message_id ?? null;
+  const { analysisMessageId, selectedInSession, latestUserMessageId } =
+    deriveAnalysisSelection({
+      selectedMessageId,
+      messages,
+    });
+  const isPinned = selectedInSession !== null;
+  const hasNewer =
+    isPinned && latestUserMessageId !== null && latestUserMessageId !== selectedInSession;
 
   const onSelectRequirement = (requirement: RequirementSummary) => {
     setSelectedRequirement(requirement.requirement_id);
@@ -142,6 +156,11 @@ export function WorkspacePage() {
               sessionId={sessionId}
               selectedId={selectedRequirementId}
               onSelect={onSelectRequirement}
+              onLocateSource={(messageId) => {
+                setSelectedMessage(messageId);
+                setCenterTab("conversation");
+                setRightTab("analysis");
+              }}
             />
           </div>
         </section>
@@ -204,6 +223,9 @@ export function WorkspacePage() {
                   children: (
                     <AnalysisPanel
                       messageId={analysisMessageId}
+                      isPinned={isPinned}
+                      hasNewer={hasNewer}
+                      onReturnLatest={clearSelectedMessage}
                       onLocateMessage={(messageId) => {
                         setSelectedMessage(messageId);
                         setCenterTab("conversation");
@@ -224,7 +246,7 @@ export function WorkspacePage() {
                 {
                   key: "reports",
                   label: "报告",
-                  children: <ReportPanel sessionId={sessionId} />,
+                  children: <ReportPanel sessionId={sessionId} sessionTitle={session.title} />,
                 },
               ]}
             />

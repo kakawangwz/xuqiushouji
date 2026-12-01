@@ -17,6 +17,11 @@ OUT_OF_SCOPE_REPLY = (
     "这个诉求我可以记录为后续需求。要继续补充其他排班信息吗？"
 )
 PRIVACY_REPLY = "这部分涉及患者或员工隐私，与排班需求无关，我不能处理。请只描述排班单元、班次、人员和规则。"
+PRODUCT_HELP_REPLY = (
+    "我是医院排班需求收集助手，负责把您描述的排班诉求整理成可追溯的需求清单和报告；"
+    "本系统不执行真实排班、审批发布或写入医院生产系统。"
+    "请继续告诉我现在排班最耗时或最容易出错的地方。"
+)
 LISTENING_NOTE = "已收到，我先继续听，不打断您；需要我总结或继续提问时告诉我。"
 
 
@@ -29,6 +34,7 @@ class ResponseComposer:
         selection: QuestionSelection | None,
         captured_count: int,
         conflict_question: str | None = None,
+        missing_field_labels: tuple[str, ...] = (),
     ) -> str | None:
         if Intent.OFF_TOPIC in intents:
             return OFF_TOPIC_REPLY
@@ -36,10 +42,15 @@ class ResponseComposer:
             return OUT_OF_SCOPE_REPLY
         if Intent.SENSITIVE_PRIVACY in intents:
             return PRIVACY_REPLY
+        if Intent.PRODUCT_HELP in intents:
+            return PRODUCT_HELP_REPLY
         if not allows_auto_follow_up(SessionStatus(session_status)):
             return None
         if conflict_question:
             return conflict_question
+        if selection is not None and missing_field_labels:
+            prefix = f"已记录 {captured_count} 个维度信息。" if captured_count else ""
+            return f"{prefix}我先确认一个问题：{missing_field_labels[0]}是怎样的？"
         if selection is None:
             if captured_count:
                 return (

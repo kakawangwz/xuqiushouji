@@ -23,6 +23,10 @@ def test_question_plan_and_session_controls(
     assert plan_body["plan_revision"] >= 1
     assert plan_body["nodes"]
     node = plan_body["nodes"][0]
+    assert "missing_fields" in node
+    assert "partial" in node
+    assert "follow_up_asks" in node
+    assert isinstance(node["missing_fields"], list)
 
     deferred = api_client.patch(
         f"{BASE}/sessions/{session_id}/question-plan",

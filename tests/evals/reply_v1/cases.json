@@ -1,0 +1,164 @@
+{
+  "fixture_set": "reply_v1",
+  "frozen_at": "2026-12-01",
+  "description": "Deterministic reply-composition cases: acknowledgement + one question, grounding, no-next-question summary, DLP and fallback.",
+  "cases": [
+    {
+      "id": "REPLY-01-ACK-ONEQ",
+      "question_id": "q-1",
+      "reply_text": "已记录夜班至少 3 个护士。您希望按病区确认吗？",
+      "used_question_id": "q-1",
+      "referenced_values": [{"field_code": "minimum_staff", "value": 3}],
+      "referenced_requirement_display_nos": [],
+      "expected_source": "LLM",
+      "expected_text_contains": "已记录夜班至少 3 个护士"
+    },
+    {
+      "id": "REPLY-02-MULTI-QUESTION",
+      "question_id": "q-1",
+      "reply_text": "这样安排可以吗？还需要补充吗？",
+      "used_question_id": "q-1",
+      "referenced_values": [],
+      "referenced_requirement_display_nos": [],
+      "expected_source": "FALLBACK",
+      "expected_validation_error": "REPLY_MULTIPLE_QUESTIONS"
+    },
+    {
+      "id": "REPLY-03-UNGROUNDED-VALUE",
+      "question_id": "q-1",
+      "reply_text": "已记录夜班至少 4 个护士。您希望按病区确认吗？",
+      "used_question_id": "q-1",
+      "referenced_values": [{"field_code": "minimum_staff", "value": 4}],
+      "referenced_requirement_display_nos": [],
+      "expected_source": "FALLBACK",
+      "expected_validation_error": "REPLY_UNGROUNDED_VALUE"
+    },
+    {
+      "id": "REPLY-04-UNGROUNDED-REQ",
+      "question_id": "q-1",
+      "reply_text": "已记录 REQ-999 的内容。您希望按病区确认吗？",
+      "used_question_id": "q-1",
+      "referenced_values": [],
+      "referenced_requirement_display_nos": ["REQ-999"],
+      "expected_source": "FALLBACK",
+      "expected_validation_error": "REPLY_UNGROUNDED_REQUIREMENT"
+    },
+    {
+      "id": "REPLY-05-NO-QUESTION",
+      "question_id": null,
+      "reply_text": "已记录当前需求，可以继续补充或生成阶段报告。",
+      "used_question_id": null,
+      "referenced_values": [],
+      "referenced_requirement_display_nos": [],
+      "expected_source": "LLM",
+      "expected_text_contains": "阶段报告"
+    },
+    {
+      "id": "REPLY-06-DLP-BLOCK",
+      "question_id": "q-1",
+      "reply_text": "诊断：高血压，请补充排班。",
+      "used_question_id": "q-1",
+      "referenced_values": [],
+      "referenced_requirement_display_nos": [],
+      "scanner_status": "BLOCKED",
+      "expected_source": "FALLBACK",
+      "expected_validation_error": "REPLY_DLP_BLOCKED"
+    },
+    {
+      "id": "REPLY-07-DLP-REDACT",
+      "question_id": "q-1",
+      "reply_text": "联系电话 13800138000，请补充夜班人数。",
+      "used_question_id": "q-1",
+      "referenced_values": [],
+      "referenced_requirement_display_nos": [],
+      "scanner_status": "REDACTED",
+      "expected_source": "LLM",
+      "expected_content_status": "REDACTED"
+    },
+    {
+      "id": "REPLY-08-FALLBACK",
+      "question_id": "q-1",
+      "generator_failures": 2,
+      "expected_source": "FALLBACK",
+      "expected_validation_error": "LLM_PROVIDER_ERROR"
+    },
+    {
+      "id": "REPLY-09-COMPRESSED-MULTI-INTERROGATIVE",
+      "question_id": "Q-GOAL",
+      "question_text": "这次需求收集主要想解决排班中的什么问题？范围是全院、某个院区，还是具体科室/病区？",
+      "reply_text": "已记录排班慢以及全院、三个院区的范围。这次需求收集最想解决的排班问题是什么？",
+      "used_question_id": "Q-GOAL",
+      "referenced_values": [],
+      "referenced_requirement_display_nos": [],
+      "expected_source": "LLM",
+      "expected_text_contains": "最想解决的排班问题"
+    },
+    {
+      "id": "REPLY-10-ACK-STATEMENT-ONEQ",
+      "question_id": "q-2",
+      "question_text": "夜班后需要固定休息吗？",
+      "reply_text": "已记录夜班至少 3 个护士。夜班后需要固定休息吗？",
+      "used_question_id": "q-2",
+      "referenced_values": [{"field_code": "minimum_staff", "value": 3}],
+      "referenced_requirement_display_nos": [],
+      "expected_source": "LLM",
+      "expected_text_contains": "已记录夜班至少 3 个护士"
+    },
+    {
+      "id": "REPLY-11-MULTI-INTERROGATIVE-REJECTED",
+      "question_id": "Q-GOAL",
+      "question_text": "这次需求收集主要想解决排班中的什么问题？范围是全院、某个院区，还是具体科室/病区？",
+      "reply_text": "这次需求收集主要想解决排班中的什么问题？范围是全院、某个院区，还是具体科室/病区？",
+      "used_question_id": "Q-GOAL",
+      "referenced_values": [],
+      "referenced_requirement_display_nos": [],
+      "expected_source": "FALLBACK",
+      "expected_validation_error": "REPLY_MULTIPLE_QUESTIONS"
+    },
+    {
+      "id": "REPLY-12-MISSING-FIELD-FOLLOWUP",
+      "question_id": "Q-GOAL",
+      "question_text": "这次需求收集主要想解决排班中的什么问题？范围是全院、某个院区，还是具体科室/病区？",
+      "missing_fields": [
+        ["effective_period", "有效期"],
+        ["success_criteria", "成功标准"]
+      ],
+      "reply_text": "已记录排班慢以及全院、三个院区的范围。这项需求的有效期希望覆盖多长时间？",
+      "used_question_id": "Q-GOAL",
+      "referenced_values": [],
+      "referenced_requirement_display_nos": [],
+      "expected_source": "LLM",
+      "expected_text_contains": "有效期"
+    },
+    {
+      "id": "REPLY-13-MULTI-QUESTION-FOLLOWUP",
+      "question_id": "Q-GOAL",
+      "question_text": "这次需求收集主要想解决排班中的什么问题？范围是全院、某个院区，还是具体科室/病区？",
+      "missing_fields": [
+        ["effective_period", "有效期"],
+        ["success_criteria", "成功标准"]
+      ],
+      "reply_text": "已记录排班慢。这项需求的有效期希望覆盖多长时间？还需要确认验收标准吗？",
+      "used_question_id": "Q-GOAL",
+      "referenced_values": [],
+      "referenced_requirement_display_nos": [],
+      "expected_source": "FALLBACK",
+      "expected_validation_error": "REPLY_MULTIPLE_QUESTIONS"
+    },
+    {
+      "id": "REPLY-14-MISSING-FIELD-MISMATCH",
+      "question_id": "Q-GOAL",
+      "question_text": "这次需求收集主要想解决排班中的什么问题？范围是全院、某个院区，还是具体科室/病区？",
+      "missing_fields": [
+        ["effective_period", "有效期"],
+        ["success_criteria", "成功标准"]
+      ],
+      "reply_text": "已记录排班慢。您希望按病区确认吗？",
+      "used_question_id": "Q-GOAL",
+      "referenced_values": [],
+      "referenced_requirement_display_nos": [],
+      "expected_source": "FALLBACK",
+      "expected_validation_error": "REPLY_MISSING_FIELD_MISMATCH"
+    }
+  ]
+}

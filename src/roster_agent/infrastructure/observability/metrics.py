@@ -55,6 +55,24 @@ def record_business(**labels: str) -> None:
     _METRICS.increment("business_events_total", 1, **labels)
 
 
+def record_reply(
+    *,
+    source: str,
+    fallback: bool,
+    validation_error: str | None,
+    dlp_blocked: bool,
+    latency_ms: float,
+) -> None:
+    _METRICS.increment("reply_compositions_total", 1, source=source)
+    _METRICS.increment("reply_latency_ms_total", latency_ms, source=source)
+    if fallback:
+        _METRICS.increment("reply_fallbacks_total", 1, reason=validation_error or "UNKNOWN")
+    if validation_error:
+        _METRICS.increment("reply_validation_failures_total", 1, reason=validation_error)
+    if dlp_blocked:
+        _METRICS.increment("reply_dlp_blocked_total", 1)
+
+
 def record_lease(event: str) -> None:
     _METRICS.increment("lease_events_total", 1, event=event)
 

@@ -32,6 +32,7 @@ export function ConversationPanel({
   const queryClient = useQueryClient();
   const draft = useWorkspaceStore((state) => state.composerDraft);
   const setDraft = useWorkspaceStore((state) => state.setComposerDraft);
+  const clearSelectedMessage = useWorkspaceStore((state) => state.clearSelectedMessage);
   const bottomRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -48,6 +49,9 @@ export function ConversationPanel({
     mutationFn: (content: string) => api.sendMessage(sessionId, content),
     onSuccess: () => {
       setDraft("");
+      // Sending a message means the user expects that message's analysis next;
+      // release any historical pin so the panel follows the new latest.
+      clearSelectedMessage();
       invalidate();
     },
     onError: (error: Error) => {
