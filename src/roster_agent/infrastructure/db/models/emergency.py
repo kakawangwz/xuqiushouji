@@ -63,9 +63,7 @@ class EmergencyAccessRequest(Base):
     updated_at: Mapped[datetime] = updated_at_column()
 
     __table_args__ = (
-        UniqueConstraint(
-            "tenant_id", "id", name="uq_emergency_access_requests_tenant_id_id"
-        ),
+        UniqueConstraint("tenant_id", "id", name="uq_emergency_access_requests_tenant_id_id"),
         UniqueConstraint(
             "tenant_id",
             "requested_by",

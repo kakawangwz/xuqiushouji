@@ -21,9 +21,7 @@ class FakeNodeRepository:
     def for_dimension(self, tenant_id: uuid.UUID, session_id: uuid.UUID, dimension: str):
         return [node for node in self.nodes if node.dimension_code == dimension]
 
-    def by_question_ids(
-        self, tenant_id: uuid.UUID, session_id: uuid.UUID, question_ids: list[str]
-    ):
+    def by_question_ids(self, tenant_id: uuid.UUID, session_id: uuid.UUID, question_ids: list[str]):
         return [node for node in self.nodes if node.question_id in question_ids]
 
     def list_for_session(self, tenant_id: uuid.UUID, session_id: uuid.UUID):
@@ -70,7 +68,9 @@ def make_session() -> Any:
     return SimpleNamespace(tenant_id=TENANT, id=SESSION)
 
 
-def _selection(service: QuestionPlanService, node: SessionQuestionNode, *, follow_up: bool) -> QuestionSelection:
+def _selection(
+    service: QuestionPlanService, node: SessionQuestionNode, *, follow_up: bool
+) -> QuestionSelection:
     view = service._view(node, frozenset())
     return QuestionSelection(
         main=view,

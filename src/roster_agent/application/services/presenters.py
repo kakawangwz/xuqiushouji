@@ -330,9 +330,7 @@ def question_plan_response(
                 missing_fields=[
                     QuestionMissingFieldDto(
                         field_code=code,
-                        label_zh=(
-                            catalog.get(code).label_zh if code in catalog else code
-                        ),
+                        label_zh=(catalog.get(code).label_zh if code in catalog else code),
                     )
                     for code in missing
                 ],

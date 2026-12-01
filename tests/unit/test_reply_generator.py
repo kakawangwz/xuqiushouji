@@ -52,9 +52,7 @@ def _request() -> AssistantReplyGenerationRequest:
 
 def test_generator_uses_reply_prompt_and_returns_metadata() -> None:
     provider = FakeProvider()
-    generator = LlmAssistantReplyGenerator(
-        provider=provider, prompt_manager=PromptManager()
-    )
+    generator = LlmAssistantReplyGenerator(provider=provider, prompt_manager=PromptManager())
 
     result = generator.generate(_request())
 
@@ -69,9 +67,7 @@ def test_generator_uses_reply_prompt_and_returns_metadata() -> None:
 
 def test_generator_wraps_retryable_provider_error() -> None:
     provider = FakeProvider(error=LLMProviderError("rate limited", details={"status_code": 429}))
-    generator = LlmAssistantReplyGenerator(
-        provider=provider, prompt_manager=PromptManager()
-    )
+    generator = LlmAssistantReplyGenerator(provider=provider, prompt_manager=PromptManager())
 
     with pytest.raises(ReplyGenerationError) as exc:
         generator.generate(_request())
@@ -82,9 +78,7 @@ def test_generator_wraps_retryable_provider_error() -> None:
 
 def test_generator_does_not_retry_auth_errors() -> None:
     provider = FakeProvider(error=LLMProviderError("unauthorized", details={"status_code": 401}))
-    generator = LlmAssistantReplyGenerator(
-        provider=provider, prompt_manager=PromptManager()
-    )
+    generator = LlmAssistantReplyGenerator(provider=provider, prompt_manager=PromptManager())
 
     with pytest.raises(ReplyGenerationError) as exc:
         generator.generate(_request())
@@ -93,9 +87,7 @@ def test_generator_does_not_retry_auth_errors() -> None:
 
 def test_generator_treats_timeout_without_status_as_retryable() -> None:
     provider = FakeProvider(error=LLMProviderError("timeout"))
-    generator = LlmAssistantReplyGenerator(
-        provider=provider, prompt_manager=PromptManager()
-    )
+    generator = LlmAssistantReplyGenerator(provider=provider, prompt_manager=PromptManager())
 
     with pytest.raises(ReplyGenerationError) as exc:
         generator.generate(_request())

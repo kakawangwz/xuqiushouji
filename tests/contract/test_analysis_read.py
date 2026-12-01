@@ -18,9 +18,7 @@ def test_analysis_read_history_and_feedback(
     message_id = str(fixture["message_id"])
     analysis_id = str(fixture["analysis_id"])
 
-    response = api_client.get(
-        f"{BASE}/messages/{message_id}/analysis", headers=business_headers
-    )
+    response = api_client.get(f"{BASE}/messages/{message_id}/analysis", headers=business_headers)
     assert response.status_code == 200, response.text
     body = response.json()
     assert body["message_id"] == message_id
@@ -44,8 +42,6 @@ def test_analysis_read_history_and_feedback(
     assert payload["feedback_type"] == "MARKED_CORRECT"
     assert uuid.UUID(payload["feedback_id"])
 
-    missing = api_client.get(
-        f"{BASE}/messages/{uuid.uuid4()}/analysis", headers=business_headers
-    )
+    missing = api_client.get(f"{BASE}/messages/{uuid.uuid4()}/analysis", headers=business_headers)
     assert missing.status_code == 404
     assert missing.json()["code"] == "RESOURCE_NOT_FOUND"

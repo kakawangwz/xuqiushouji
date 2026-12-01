@@ -80,7 +80,5 @@ def test_correct_confirm_withdraw(principal_bundle) -> None:
         assert svc.requirements.confirmation(principal.tenant_id, requirement_id, 2) is not None
         history = svc.requirements.status_history(principal.tenant_id, requirement_id)
         assert {"CONFIRMED", "WITHDRAWN"} <= {row.to_status for row in history}
-        active = svc.requirements.list_for_session(
-            principal.tenant_id, session_id, include_withdrawn=False
-        )
+        active = svc.requirements.list_for_session(principal.tenant_id, session_id, include_withdrawn=False)
         assert all(row.id != requirement_id for row in active)

@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import pytest
 from sqlalchemy import text
+from tests.integration.helpers._common import create_session, load_principal, services
 
 from roster_agent.infrastructure.db.session_factory import session_scope
-from tests.integration.helpers._common import create_session, load_principal, services
 
 pytestmark = pytest.mark.integration
 

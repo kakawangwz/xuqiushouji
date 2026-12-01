@@ -7,9 +7,7 @@ def test_mock_extracts_non_numeric_pain_point() -> None:
     proposal = build_proposal(text)
 
     assert proposal["primary_intent"] == "ADD_REQUIREMENT"
-    pain_fields = [
-        field for field in proposal["field_proposals"] if field["field_code"] == "pain_point"
-    ]
+    pain_fields = [field for field in proposal["field_proposals"] if field["field_code"] == "pain_point"]
     assert len(pain_fields) == 1
     field = pain_fields[0]
     assert field["dimension"] == "CURRENT_PROCESS_PAIN_POINTS"
@@ -33,13 +31,9 @@ def test_pain_point_flows_to_capture_command() -> None:
 def test_narrow_rule_does_not_capture_greetings_or_control() -> None:
     for text in ("你好", "先别问了，我想想", "今天天气不错"):
         proposal = build_proposal(text)
-        assert not any(
-            field["field_code"] == "pain_point" for field in proposal["field_proposals"]
-        )
+        assert not any(field["field_code"] == "pain_point" for field in proposal["field_proposals"])
 
 
 def test_manual_scheduling_without_pain_cue_is_not_captured() -> None:
     proposal = build_proposal("我们目前是手工排班")
-    assert not any(
-        field["field_code"] == "pain_point" for field in proposal["field_proposals"]
-    )
+    assert not any(field["field_code"] == "pain_point" for field in proposal["field_proposals"])

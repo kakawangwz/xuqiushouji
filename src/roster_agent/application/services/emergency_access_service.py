@@ -98,9 +98,7 @@ class EmergencyAccessService:
         source_ip: str | None = None,
     ) -> EmergencyAccessDto:
         self.authz.ensure_platform_admin(principal)
-        existing = self.requests.by_idempotency(
-            principal.tenant_id, principal.user_id, idempotency_key
-        )
+        existing = self.requests.by_idempotency(principal.tenant_id, principal.user_id, idempotency_key)
         if existing is not None:
             return self._dto(existing)
         if not self._resource_exists(principal.tenant_id, payload.resource_type, payload.resource_id):
@@ -236,9 +234,7 @@ class EmergencyAccessService:
                 source_ip=source_ip,
             )
             return ExecutionResult(
-                response=EmergencyAccessExecuteResponse(
-                    request=self._dto(row), resource={}
-                ),
+                response=EmergencyAccessExecuteResponse(request=self._dto(row), resource={}),
                 error_code="EMERGENCY_ACCESS_EXPIRED",
                 http_status=409,
             )
@@ -257,9 +253,7 @@ class EmergencyAccessService:
                 source_ip=source_ip,
             )
             return ExecutionResult(
-                response=EmergencyAccessExecuteResponse(
-                    request=self._dto(row), resource={}
-                ),
+                response=EmergencyAccessExecuteResponse(request=self._dto(row), resource={}),
                 error_code="RESOURCE_NOT_FOUND",
                 http_status=404,
             )
@@ -281,9 +275,7 @@ class EmergencyAccessService:
         )
 
     # -- helpers -------------------------------------------------------------
-    def _load_locked(
-        self, principal: Principal, request_id: uuid.UUID
-    ) -> EmergencyAccessRequest:
+    def _load_locked(self, principal: Principal, request_id: uuid.UUID) -> EmergencyAccessRequest:
         self.authz.ensure_platform_admin(principal)
         row = self.requests.lock(principal.tenant_id, request_id)
         if row is None:
@@ -291,9 +283,7 @@ class EmergencyAccessService:
         return row
 
     @staticmethod
-    def _ensure_expected_status(
-        row: EmergencyAccessRequest, expected: EmergencyAccessStatus
-    ) -> None:
+    def _ensure_expected_status(row: EmergencyAccessRequest, expected: EmergencyAccessStatus) -> None:
         if row.status != expected.value:
             raise VersionConflict(
                 "Emergency access request status changed",
@@ -331,9 +321,7 @@ class EmergencyAccessService:
         if resource_type is EmergencyAccessResourceType.REQUIREMENT:
             detail = self.requirement_service.emergency_detail(row.tenant_id, row.resource_id)
             return detail.model_dump(mode="json")
-        return self.report_service.emergency_get(row.tenant_id, row.resource_id).model_dump(
-            mode="json"
-        )
+        return self.report_service.emergency_get(row.tenant_id, row.resource_id).model_dump(mode="json")
 
     def _audit_access(
         self,

@@ -56,11 +56,7 @@ def test_sensitive_keys_are_redacted_and_unknown_keys_dropped() -> None:
 
 def test_whitelist_contains_no_sensitive_field_names() -> None:
     lowered = {field.lower() for field in ALLOWED_FIELDS}
-    leaked = {
-        key
-        for key in SENSITIVE_KEYS
-        if any(key in field or field in key for field in lowered)
-    }
+    leaked = {key for key in SENSITIVE_KEYS if any(key in field or field in key for field in lowered)}
     assert not leaked, f"sensitive names in logging whitelist: {sorted(leaked)}"
 
 

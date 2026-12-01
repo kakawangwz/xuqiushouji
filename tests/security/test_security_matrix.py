@@ -121,9 +121,7 @@ def test_forged_identity_headers_cannot_override_tenant_or_roles(
 ) -> None:
     baseline = api_client.get(f"{BASE}/auth/me", headers=business_headers)
     assert baseline.status_code == 200
-    forged = api_client.get(
-        f"{BASE}/auth/me", headers={**business_headers, **FORGED_IDENTITY_HEADERS}
-    )
+    forged = api_client.get(f"{BASE}/auth/me", headers={**business_headers, **FORGED_IDENTITY_HEADERS})
     assert forged.status_code == 200
     assert forged.json() == baseline.json()
 
@@ -229,9 +227,7 @@ def test_platform_admin_has_no_default_business_session_access(
     api_client, platform_one_headers: dict[str, str], requirement_factory
 ) -> None:
     requirement = requirement_factory()
-    response = api_client.get(
-        f"{BASE}/sessions/{requirement['session_id']}", headers=platform_one_headers
-    )
+    response = api_client.get(f"{BASE}/sessions/{requirement['session_id']}", headers=platform_one_headers)
     assert response.status_code == 404
     assert response.json()["code"] == "RESOURCE_NOT_FOUND"
 
@@ -315,6 +311,9 @@ def test_schema_poisoning_rolls_back_without_side_effects(
         stored = services.requirements.get(principal.tenant_id, requirement_id)
         assert stored is not None
         assert stored.status == requirement["status"]
-        assert services.requirements.confirmation(
-            principal.tenant_id, requirement_id, int(requirement["version_no"])
-        ) is None
+        assert (
+            services.requirements.confirmation(
+                principal.tenant_id, requirement_id, int(requirement["version_no"])
+            )
+            is None
+        )

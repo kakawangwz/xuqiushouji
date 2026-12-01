@@ -16,10 +16,7 @@ from roster_agent.infrastructure.db.session_factory import session_scope
 
 pytestmark = pytest.mark.integration
 
-MESSAGE = (
-    "普通病区夜班至少 3 个护士；连续夜班不超过 3 天，休息至少 11 小时；"
-    "另外需要护士执业证。"
-)
+MESSAGE = "普通病区夜班至少 3 个护士；连续夜班不超过 3 天，休息至少 11 小时；另外需要护士执业证。"
 
 
 @pytest.fixture(scope="module")

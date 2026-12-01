@@ -124,9 +124,7 @@ def test_modify_references_are_attached_to_capture_commands() -> None:
 def test_add_requirement_never_targets_an_existing_reference() -> None:
     message = "普通病区夜班至少 2 个护士。"
     payload = build_proposal(message)
-    payload["requirement_references"] = [
-        {"display_no": "REQ-007", "reference_reason": "仅作为上下文引用"}
-    ]
+    payload["requirement_references"] = [{"display_no": "REQ-007", "reference_reason": "仅作为上下文引用"}]
     pipeline = run_pipeline(payload, message_text=message)
     captures = [command for command in pipeline.commands if command.kind is CommandKind.CAPTURE_FIELDS]
     assert captures

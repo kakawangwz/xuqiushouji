@@ -68,9 +68,7 @@ def test_scope_and_scenario_change_recalculates_question_plan(
     session = api_client.get(f"{BASE}/sessions/{session_id}", headers=business_headers)
     assert session.status_code == 200
     session_body = session.json()
-    plan = api_client.get(
-        f"{BASE}/sessions/{session_id}/question-plan", headers=business_headers
-    )
+    plan = api_client.get(f"{BASE}/sessions/{session_id}/question-plan", headers=business_headers)
     assert plan.status_code == 200
     plan_body = plan.json()
     assert all(node["status"] != "NOT_APPLICABLE" for node in plan_body["nodes"])
@@ -88,9 +86,7 @@ def test_scope_and_scenario_change_recalculates_question_plan(
     assert patched_body["scenario_type"] == "LOCAL_OPTIMIZATION"
     assert patched_body["revision"] > session_body["revision"]
 
-    plan_after = api_client.get(
-        f"{BASE}/sessions/{session_id}/question-plan", headers=business_headers
-    )
+    plan_after = api_client.get(f"{BASE}/sessions/{session_id}/question-plan", headers=business_headers)
     assert plan_after.status_code == 200
     plan_after_body = plan_after.json()
     assert plan_after_body["plan_revision"] > plan_body["plan_revision"]

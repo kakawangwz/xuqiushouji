@@ -44,9 +44,7 @@ def test_skip_defer_listening_and_resume(principal_bundle) -> None:
         required = set(coverage.get("required_fields", []))
         expected = set(coverage.get("expected_fields", []))
         assert required
-        initial = svc.question_plans.next_question(
-            session, critical_fields=CRITICAL_FIELD_CODES
-        )
+        initial = svc.question_plans.next_question(session, critical_fields=CRITICAL_FIELD_CODES)
         assert initial is not None and initial.main.question_id == "Q-GOAL"
         svc.question_plans.mark_asked(session, initial)
         svc.question_plans.update_coverage(
@@ -55,24 +53,18 @@ def test_skip_defer_listening_and_resume(principal_bundle) -> None:
             covered_fields=required,
             critical_fields=CRITICAL_FIELD_CODES,
         )
-        follow_up = svc.question_plans.next_question(
-            session, critical_fields=CRITICAL_FIELD_CODES
-        )
+        follow_up = svc.question_plans.next_question(session, critical_fields=CRITICAL_FIELD_CODES)
         assert follow_up is not None
         assert follow_up.main.question_id == "Q-GOAL"
         assert follow_up.is_follow_up is True
         assert set(follow_up.missing_fields) == expected - required
 
         svc.question_plans.mark_asked(session, follow_up)
-        second_follow_up = svc.question_plans.next_question(
-            session, critical_fields=CRITICAL_FIELD_CODES
-        )
+        second_follow_up = svc.question_plans.next_question(session, critical_fields=CRITICAL_FIELD_CODES)
         assert second_follow_up is not None
         assert second_follow_up.main.question_id == "Q-GOAL"
         svc.question_plans.mark_asked(session, second_follow_up)
-        after_cap = svc.question_plans.next_question(
-            session, critical_fields=CRITICAL_FIELD_CODES
-        )
+        after_cap = svc.question_plans.next_question(session, critical_fields=CRITICAL_FIELD_CODES)
         assert after_cap is not None and after_cap.main.question_id != "Q-GOAL"
         first = after_cap
         skipped_id = first.main.question_id

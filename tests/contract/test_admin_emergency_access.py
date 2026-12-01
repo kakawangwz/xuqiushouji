@@ -170,8 +170,7 @@ def test_expired_grant_is_refused_and_audited(
     with session_scope(principal.tenant_id) as db:
         db.execute(
             text(
-                "UPDATE emergency_access_requests "
-                "SET expires_at = now() - interval '1 minute' WHERE id = :id"
+                "UPDATE emergency_access_requests SET expires_at = now() - interval '1 minute' WHERE id = :id"
             ),
             {"id": request_id},
         )

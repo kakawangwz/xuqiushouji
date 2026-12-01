@@ -18,18 +18,14 @@ class EmergencyAccessRepository:
         self.session.flush()
         return row
 
-    def get(
-        self, tenant_id: uuid.UUID, request_id: uuid.UUID
-    ) -> EmergencyAccessRequest | None:
+    def get(self, tenant_id: uuid.UUID, request_id: uuid.UUID) -> EmergencyAccessRequest | None:
         stmt = select(EmergencyAccessRequest).where(
             EmergencyAccessRequest.tenant_id == tenant_id,
             EmergencyAccessRequest.id == request_id,
         )
         return self.session.execute(stmt).scalar_one_or_none()
 
-    def lock(
-        self, tenant_id: uuid.UUID, request_id: uuid.UUID
-    ) -> EmergencyAccessRequest | None:
+    def lock(self, tenant_id: uuid.UUID, request_id: uuid.UUID) -> EmergencyAccessRequest | None:
         stmt = (
             select(EmergencyAccessRequest)
             .where(

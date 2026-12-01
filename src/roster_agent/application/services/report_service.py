@@ -393,10 +393,7 @@ class ReportService:
                 if previous_created_at is not None and row.updated_at <= previous_created_at:
                     # FR-028: unchanged follow-ups are not repeated in a change report.
                     continue
-                if (
-                    previous_created_at is None
-                    and row.status == FollowUpStatus.CANCELLED.value
-                ):
+                if previous_created_at is None and row.status == FollowUpStatus.CANCELLED.value:
                     continue
             elif row.status == FollowUpStatus.CANCELLED.value:
                 continue
@@ -459,9 +456,7 @@ class ReportService:
     def _risk_flags(self, tenant_id: uuid.UUID, evidences: list[Evidence]) -> tuple[str, ...]:
         flags: set[str] = set()
         message_ids = {
-            evidence.source_message_id
-            for evidence in evidences
-            if evidence.source_message_id is not None
+            evidence.source_message_id for evidence in evidences if evidence.source_message_id is not None
         }
         for message_id in message_ids:
             analysis = self.analyses.latest_for_message(tenant_id, message_id)
@@ -491,12 +486,24 @@ class ReportService:
             old = before.get(field_code)
             new = after.get(field_code)
             old_signature = (
-                (old.normalized_value_json, old.unit_code, old.scope_json, old.constraint_type, old.field_status)
+                (
+                    old.normalized_value_json,
+                    old.unit_code,
+                    old.scope_json,
+                    old.constraint_type,
+                    old.field_status,
+                )
                 if old is not None
                 else None
             )
             new_signature = (
-                (new.normalized_value_json, new.unit_code, new.scope_json, new.constraint_type, new.field_status)
+                (
+                    new.normalized_value_json,
+                    new.unit_code,
+                    new.scope_json,
+                    new.constraint_type,
+                    new.field_status,
+                )
                 if new is not None
                 else None
             )

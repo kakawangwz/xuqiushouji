@@ -44,9 +44,7 @@ def _generate(settings, principal, session_id: uuid.UUID, *, report_type: Report
             requested_after_input_seq=None,
             idempotency_key=str(uuid.uuid4()),
         )
-        snapshot = svc.report_service.generate(
-            principal.tenant_id, uuid.UUID(request.report_request_id)
-        )
+        snapshot = svc.report_service.generate(principal.tenant_id, uuid.UUID(request.report_request_id))
         db.commit()
     return request, snapshot
 
@@ -124,9 +122,7 @@ def test_change_report_lists_before_and_after_versions(principal_bundle) -> None
             ConfirmRequirementRequest(expected_version=requirement.current_version),
         )
 
-    _request_one, first_change = _generate(
-        settings, principal, session_id, report_type=ReportType.CHANGE
-    )
+    _request_one, first_change = _generate(settings, principal, session_id, report_type=ReportType.CHANGE)
     first_payload = next(
         item
         for item in first_change.snapshot_json["requirements"]
@@ -158,9 +154,7 @@ def test_change_report_lists_before_and_after_versions(principal_bundle) -> None
             ),
         )
 
-    _request_two, second_change = _generate(
-        settings, principal, session_id, report_type=ReportType.CHANGE
-    )
+    _request_two, second_change = _generate(settings, principal, session_id, report_type=ReportType.CHANGE)
     payload = next(
         item
         for item in second_change.snapshot_json["requirements"]
@@ -186,9 +180,7 @@ def test_change_report_only_includes_changed_follow_ups(principal_bundle) -> Non
     _request_one, first = _generate(settings, principal, session_id, report_type=ReportType.CHANGE)
     assert any(item["status"] == "OPEN" for item in first.snapshot_json["follow_ups"])
 
-    _request_two, unchanged = _generate(
-        settings, principal, session_id, report_type=ReportType.CHANGE
-    )
+    _request_two, unchanged = _generate(settings, principal, session_id, report_type=ReportType.CHANGE)
     assert unchanged.snapshot_json["requirements"] == []
     assert unchanged.snapshot_json["follow_ups"] == [], "unchanged follow-ups must not repeat"
 
@@ -202,9 +194,7 @@ def test_change_report_only_includes_changed_follow_ups(principal_bundle) -> Non
             UpdateFollowUpRequest(expected_status="OPEN", status="RESOLVED"),
         )
 
-    _request_three, changed = _generate(
-        settings, principal, session_id, report_type=ReportType.CHANGE
-    )
+    _request_three, changed = _generate(settings, principal, session_id, report_type=ReportType.CHANGE)
     assert any(item["status"] == "RESOLVED" for item in changed.snapshot_json["follow_ups"])
 
 
@@ -214,9 +204,7 @@ def test_change_report_only_includes_changed_conflicts(principal_bundle) -> None
     message_id = send_message(settings, principal, session_id, MESSAGE)
     assert process_message(settings, principal, session_id, message_id).status.value == "COMPLETED"
 
-    _request_one, _first = _generate(
-        settings, principal, session_id, report_type=ReportType.CHANGE
-    )
+    _request_one, _first = _generate(settings, principal, session_id, report_type=ReportType.CHANGE)
     with session_scope(principal.tenant_id) as db:
         conflict = Conflict(
             tenant_id=principal.tenant_id,
@@ -233,14 +221,10 @@ def test_change_report_only_includes_changed_conflicts(principal_bundle) -> None
         db.flush()
         conflict_id = conflict.id
 
-    _request_two, created = _generate(
-        settings, principal, session_id, report_type=ReportType.CHANGE
-    )
+    _request_two, created = _generate(settings, principal, session_id, report_type=ReportType.CHANGE)
     assert any(item["conflict_id"] == str(conflict_id) for item in created.snapshot_json["conflicts"])
 
-    _request_three, unchanged = _generate(
-        settings, principal, session_id, report_type=ReportType.CHANGE
-    )
+    _request_three, unchanged = _generate(settings, principal, session_id, report_type=ReportType.CHANGE)
     assert all(item["conflict_id"] != str(conflict_id) for item in unchanged.snapshot_json["conflicts"])
 
     with session_scope(principal.tenant_id) as db:
@@ -251,9 +235,7 @@ def test_change_report_only_includes_changed_conflicts(principal_bundle) -> None
             ResolveConflictRequest(resolution_summary="变更报告冲突过滤测试解决"),
         )
 
-    _request_four, resolved = _generate(
-        settings, principal, session_id, report_type=ReportType.CHANGE
-    )
+    _request_four, resolved = _generate(settings, principal, session_id, report_type=ReportType.CHANGE)
     resolved_items = [
         item for item in resolved.snapshot_json["conflicts"] if item["conflict_id"] == str(conflict_id)
     ]

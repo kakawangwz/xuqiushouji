@@ -127,9 +127,7 @@ class QuestionPlanService:
             conflict_question=conflict_question,
         )
 
-    def _finalize_exhausted(
-        self, session: Session, *, critical_fields: frozenset[str]
-    ) -> None:
+    def _finalize_exhausted(self, session: Session, *, critical_fields: frozenset[str]) -> None:
         """Move ASKED nodes that already used all follow-ups to ENOUGH_INFO."""
         changed = False
         for node in self.nodes.list_for_session(session.tenant_id, session.id):

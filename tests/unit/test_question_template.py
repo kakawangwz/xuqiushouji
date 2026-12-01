@@ -2,8 +2,7 @@ import json
 from pathlib import Path
 
 TEMPLATE = (
-    Path(__file__).resolve().parents[2]
-    / "templates/question_templates/hospital_roster_general/1.0.1.json"
+    Path(__file__).resolve().parents[2] / "templates/question_templates/hospital_roster_general/1.0.1.json"
 )
 
 
@@ -13,9 +12,7 @@ def _template() -> dict:
 
 def _questions() -> list[dict]:
     return [
-        question
-        for dimension in _template()["dimensions"]
-        for question in dimension.get("questions", [])
+        question for dimension in _template()["dimensions"] for question in dimension.get("questions", [])
     ]
 
 

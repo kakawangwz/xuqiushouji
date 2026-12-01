@@ -45,17 +45,13 @@ def main() -> int:
     settings = get_settings()
 
     with session_scope(tenant_id) as db:
-        services = build_services(
-            db, settings=settings, dispatcher=NullDispatcher(), with_orchestrator=True
-        )
+        services = build_services(db, settings=settings, dispatcher=NullDispatcher(), with_orchestrator=True)
         handle = services.lease_service.acquire(tenant_id, session_id, ttl_seconds=lease_ttl)
         if handle is None:
             return 2
 
     with session_scope(tenant_id) as db:
-        services = build_services(
-            db, settings=settings, dispatcher=NullDispatcher(), with_orchestrator=True
-        )
+        services = build_services(db, settings=settings, dispatcher=NullDispatcher(), with_orchestrator=True)
         orchestrator = services.orchestrator
         if orchestrator is None:
             return 2
