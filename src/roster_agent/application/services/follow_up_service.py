@@ -67,6 +67,10 @@ class FollowUpService:
     def ensure_external_confirmation(
         self, session: Session, requirement: Requirement, *, role: str | None
     ) -> FollowUp:
+        existing = self.follow_ups.open_for_requirement(session.tenant_id, requirement.id)
+        for item in existing:
+            if item.follow_up_type == FollowUpType.EXTERNAL_CONFIRMATION.value:
+                return item
         follow_up = FollowUp(
             tenant_id=session.tenant_id,
             requirement_id=requirement.id,

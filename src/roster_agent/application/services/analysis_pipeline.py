@@ -43,6 +43,9 @@ class DomainCommand:
     fields: tuple[NormalizedField, ...] = ()
     reason: str = ""
     intent: Intent | None = None
+    #: Requirement display numbers named by the proposal.  Only a MODIFY
+    #: command may use them; the service resolves them inside the session.
+    target_display_nos: tuple[str, ...] = ()
 
 
 @dataclass(slots=True)
@@ -185,17 +188,22 @@ class ActionResolver:
                     reason="REQUIRES_EXPLICIT_ENDPOINT",
                 )
             )
+        references = tuple(
+            dict.fromkeys(reference.display_no for reference in proposal.requirement_references)
+        )
         for dimension, items in grouped.items():
             if not items:
                 continue
+            is_modify = Intent.MODIFY_REQUIREMENT in intents
             commands.append(
                 DomainCommand(
                     kind=CommandKind.CAPTURE_FIELDS,
                     dimension=dimension,
                     fields=tuple(items),
-                    intent=Intent.MODIFY_REQUIREMENT
-                    if Intent.MODIFY_REQUIREMENT in intents
-                    else Intent.ADD_REQUIREMENT,
+                    intent=Intent.MODIFY_REQUIREMENT if is_modify else Intent.ADD_REQUIREMENT,
+                    # References only constrain a modification; an additive
+                    # capture must never overwrite a referenced requirement.
+                    target_display_nos=references if is_modify else (),
                 )
             )
         return commands

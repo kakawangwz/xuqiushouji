@@ -10,9 +10,11 @@ import uuid
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import select
 
 from roster_agent.application.container import build_services
-from roster_agent.infrastructure.db.session_factory import read_scope
+from roster_agent.infrastructure.db.models.audit import AuditEvent
+from roster_agent.infrastructure.db.session_factory import read_scope, session_scope
 
 pytestmark = pytest.mark.contract
 
@@ -93,6 +95,19 @@ def test_report_generation_markdown_and_unresolved_metadata(
     assert "STAGE" in body["content_md"]
     assert "报告" in body["content_md"]
     assert len(body["content_hash"]) == 64
+
+    with session_scope(principal.tenant_id) as db:
+        exported = list(
+            db.execute(
+                select(AuditEvent).where(
+                    AuditEvent.action == "report.exported",
+                    AuditEvent.resource_id == str(snapshot.id),
+                )
+            ).scalars()
+        )
+    assert exported, "Markdown export must be audited (FR-037)"
+    assert exported[0].result_status == "SUCCESS"
+    assert exported[0].source_ip
 
     detail = api_client.get(f"{BASE}/reports/{snapshot.id}", headers=business_headers)
     assert detail.status_code == 200, detail.text

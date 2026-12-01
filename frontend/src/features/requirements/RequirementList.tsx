@@ -6,6 +6,7 @@ import type { RequirementSummary } from "../../shared/api/types";
 import {
   AUTHORITY_LABELS,
   DIMENSION_LABELS,
+  REQUIREMENT_TYPE_LABELS,
   STATUS_LABELS,
   dimensionLabel,
 } from "../../shared/labels";
@@ -22,6 +23,9 @@ interface Filters {
   status: string[];
   authority_status: string[];
   dimension: string[];
+  requirement_type: string[];
+  evidence: "ALL" | "WITH" | "WITHOUT";
+  sort: "UPDATED_DESC" | "UPDATED_ASC";
 }
 
 export function RequirementList({
@@ -37,6 +41,9 @@ export function RequirementList({
     status: [],
     authority_status: [],
     dimension: [],
+    requirement_type: [],
+    evidence: "ALL",
+    sort: "UPDATED_DESC",
   });
   const query = useQuery({
     queryKey: queryKeys.requirements(sessionId, filters),
@@ -45,10 +52,20 @@ export function RequirementList({
         status: filters.status,
         authority_status: filters.authority_status,
         dimension: filters.dimension,
+        requirement_type: filters.requirement_type,
       }),
   });
 
-  const items = useMemo(() => query.data?.items ?? [], [query.data]);
+  const items = useMemo(() => {
+    let rows = query.data?.items ?? [];
+    if (filters.evidence === "WITH") rows = rows.filter((row) => row.evidence_count > 0);
+    if (filters.evidence === "WITHOUT") rows = rows.filter((row) => row.evidence_count === 0);
+    return [...rows].sort((left, right) =>
+      filters.sort === "UPDATED_ASC"
+        ? left.updated_at.localeCompare(right.updated_at)
+        : right.updated_at.localeCompare(left.updated_at),
+    );
+  }, [query.data, filters.evidence, filters.sort]);
 
   return (
     <div>
@@ -58,9 +75,24 @@ export function RequirementList({
         items={[
           {
             key: "filters",
-            label: "筛选（类型/状态/核验/维度）",
+            label: "筛选（类型/状态/核验/维度/来源/更新）",
             children: (
               <Space direction="vertical" style={{ width: "100%" }}>
+                <Select
+                  mode="multiple"
+                  allowClear
+                  placeholder="需求类型"
+                  aria-label="按需求类型筛选"
+                  style={{ width: "100%" }}
+                  value={filters.requirement_type}
+                  onChange={(value) =>
+                    setFilters((prev) => ({ ...prev, requirement_type: value }))
+                  }
+                  options={Object.entries(REQUIREMENT_TYPE_LABELS).map(([value, label]) => ({
+                    value,
+                    label,
+                  }))}
+                />
                 <Select
                   mode="multiple"
                   allowClear
@@ -101,6 +133,31 @@ export function RequirementList({
                     value,
                     label,
                   }))}
+                />
+                <Select
+                  aria-label="按来源证据筛选"
+                  style={{ width: "100%" }}
+                  value={filters.evidence}
+                  onChange={(value: Filters["evidence"]) =>
+                    setFilters((prev) => ({ ...prev, evidence: value }))
+                  }
+                  options={[
+                    { value: "ALL", label: "全部来源" },
+                    { value: "WITH", label: "有来源证据" },
+                    { value: "WITHOUT", label: "无来源证据" },
+                  ]}
+                />
+                <Select
+                  aria-label="按更新时间排序"
+                  style={{ width: "100%" }}
+                  value={filters.sort}
+                  onChange={(value: Filters["sort"]) =>
+                    setFilters((prev) => ({ ...prev, sort: value }))
+                  }
+                  options={[
+                    { value: "UPDATED_DESC", label: "最近更新优先" },
+                    { value: "UPDATED_ASC", label: "最早更新优先" },
+                  ]}
                 />
               </Space>
             ),

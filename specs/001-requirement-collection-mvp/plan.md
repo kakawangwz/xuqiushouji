@@ -51,6 +51,11 @@
 
 **Phase 1 后复核**：`research.md`、`data-model.md`、`contracts/`、`quickstart.md` 均按上述约束落盘；未发现新增违规或未解释的歧义。**PASS**。
 
+**2026-12-01 收尾复核**：实现与质量门禁已完成（`tasks.md` T166 签核；`pytest` 194 passed；
+冻结评测意图 1.000 / 关键字段 F1 1.000）。逐条复核结论见 `tasks.md` 的 T164 小节；
+本次仅更新状态，未修改设计内容。T159 管理员紧急访问已于 2026-12-01 经批准实现，
+宪章 VI 全部条目满足。**PASS**。
+
 ## Project Structure
 
 ### Documentation (this feature)
@@ -148,6 +153,14 @@ README.md
 
 **Structure Decision**: 采用技术方案 8.1 的 Web application 布局。后端为模块化单体，API 与 Worker 是共享同一套领域代码的两个运行进程；`src/roster_agent/domain` 不依赖任何框架，`infrastructure` 实现 `application/ports`。前端独立构建，只消费 REST 快照与 SSE 事件，不自行推断业务状态。未采用微服务拆分、LangGraph/Temporal、向量数据库或全量 WebSocket。REST 契约为实现来源；在技术方案 11.2 基础上新增 follow-ups、admin deletions 与 health 端点，实施时同步技术方案修订。
 
+## Migration Decision (2026-12-01)
+
+- **原计划**：T012–T016 指定 0001–0005 五个显式迁移文件（tenant/auth、session/message/analysis、requirement/evidence、template/conflict/job/report/audit、RLS）。
+- **实际实现**：合并为三个迁移——`0001_initial_schema`（绑定 ORM metadata 的初始 schema）、`0002_rls_policies`（RLS/参考表权限）、`0003_emergency_access`（T159 新表 + RLS）。因此原 0001–0005 的文件名与实际迁移链不一致。
+- **理由**：MVP 期间 schema 仍随实现快速演进；metadata 绑定保证新库与 ORM/CHECK/部分唯一索引/组合外键完全一致，`migration_check` 在 CI 拦截漂移，避免维护 34 张表的重复 DDL 快照。该取舍已由项目负责人在 2026-12-01 的 T173 决策中确认。
+- **影响与风险**：历史迁移不是冻结快照；修改 ORM 模型会改变“全新数据库”由 0001/0003 创建出的结构。升级库与全新库仍由 `migration_check` 与 `test_migrations` 保证一致，但生产冻结前不能仅凭此方式作为不可变迁移基线。
+- **生产硬化要求**：试点上线冻结 schema 前，生成一次显式 DDL 基线快照（替换 0001/0003 的 metadata 绑定），并在空库与升级库上复验；该事项保留为部署前检查项，不阻塞 MVP 功能验收。
+
 ## Complexity Tracking
 
 > 无宪章违规，无需豁免。
@@ -170,4 +183,10 @@ README.md
 
 ## Next
 
-执行 `/speckit-tasks` 生成按依赖排序的 `tasks.md`；实现顺序遵循技术方案 18.1（先确定性领域能力，再接模型与 UI）。
+实现与 T166 签核已完成；剩余事项见 [tasks.md](./tasks.md) 末尾“未验证 / 未覆盖”
+（T159 管理员紧急访问、真实模型验收样本拆分、部署容量评审、迁移显式 DDL 拆分）。
+
+## Assumptions / Out of Scope
+
+- 真实模型验收样本（SC-004 / SC-005）：由院方在试点签署前冻结并提供，不属于本轮实现范围。
+- 真实 provider 延迟与容量评审（SC-009 / SC-012）：容量结论由院方 IT 出具，开发侧只交付压测脚本与基线数据。

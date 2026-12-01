@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from roster_agent.domain.enums import RoleCode, ScopeType
 from roster_agent.domain.errors import AuthorizationDenied, ResourceNotFound
+from roster_agent.domain.scope import org_unit_codes_from_labels
 from roster_agent.infrastructure.auth.principal import Principal
 from roster_agent.infrastructure.db.models.session import Session
 
@@ -27,27 +28,55 @@ _READ_ROLES = frozenset(
 class AuthorizationService:
     # -- session scope -------------------------------------------------------
     @staticmethod
-    def _session_org_units(session: Session) -> frozenset[str]:
-        scope = session.scope_json or {}
-        codes: set[str] = set()
-        for key in ("org_unit_codes", "org_unit_code"):
-            value = scope.get(key)
-            if isinstance(value, str):
-                codes.add(value)
-            elif isinstance(value, list | tuple):
-                codes.update(str(item) for item in value)
-        return frozenset(codes)
+    def _scope_codes(scope: dict[str, object], key: str) -> frozenset[str]:
+        value = scope.get(key)
+        if isinstance(value, str):
+            return frozenset({value}) if value else frozenset()
+        if isinstance(value, list | tuple):
+            return frozenset(str(item) for item in value if str(item))
+        return frozenset()
+
+    def _scope_within(self, principal: Principal, scope: dict[str, object]) -> bool:
+        # Campus and department scopes are enforced where both sides declare
+        # values; a principal without grants for that dimension is tenant-wide
+        # for it (scope grants narrow access, they do not grant it).
+        for key, scope_type in (
+            ("campus_codes", ScopeType.CAMPUS),
+            ("department_codes", ScopeType.DEPARTMENT),
+        ):
+            session_codes = self._scope_codes(scope, key)
+            if not session_codes:
+                continue
+            principal_codes = principal.scope_codes(scope_type)
+            if principal_codes and not (session_codes & principal_codes):
+                return False
+
+        org_codes = set(self._scope_codes(scope, "org_unit_codes"))
+        org_codes |= set(self._scope_codes(scope, "org_unit_code"))
+        labels_value = scope.get("org_unit_labels")
+        if isinstance(labels_value, list | tuple):
+            label_codes, unknown_labels = org_unit_codes_from_labels(labels_value)
+        elif isinstance(labels_value, str):
+            label_codes, unknown_labels = org_unit_codes_from_labels([labels_value])
+        else:
+            label_codes, unknown_labels = set(), set()
+        org_codes |= label_codes
+        principal_org_units = principal.scope_codes(ScopeType.ORG_UNIT)
+        if principal_org_units:
+            if unknown_labels:
+                # A scoped principal cannot verify an unknown label safely.
+                return False
+            if org_codes and not (org_codes & principal_org_units):
+                return False
+        return True
 
     def _within_scope(self, principal: Principal, session: Session) -> bool:
-        session_units = self._session_org_units(session)
-        if not session_units:
-            return True
-        principal_units = principal.scope_codes(ScopeType.ORG_UNIT)
-        if not principal_units:
-            # Users without explicit scope grants are tenant-wide for business
-            # roles; scope grants exist to *narrow* access, not grant it.
-            return True
-        return bool(session_units & principal_units)
+        return self._scope_within(principal, session.scope_json or {})
+
+    def ensure_can_write_scope(self, principal: Principal, scope: dict[str, object]) -> None:
+        """A scope edit must not move a session outside the actor's own scope."""
+        if not self._scope_within(principal, scope):
+            raise AuthorizationDenied("Scope is outside the authorised unit")
 
     # -- guards --------------------------------------------------------------
     def ensure_can_create_session(self, principal: Principal) -> None:
@@ -83,6 +112,10 @@ class AuthorizationService:
     def ensure_can_verify_authority(self, principal: Principal) -> None:
         if not principal.has_role(RoleCode.POLICY_VERIFIER):
             raise AuthorizationDenied("Only POLICY_VERIFIER may verify authority sources")
+
+    def ensure_platform_admin(self, principal: Principal) -> None:
+        if not principal.is_platform_admin:
+            raise AuthorizationDenied("Emergency access requires PLATFORM_ADMIN")
 
     def ensure_can_request_deletion(self, principal: Principal) -> None:
         if not principal.has_role(RoleCode.TENANT_ADMIN, RoleCode.PLATFORM_ADMIN):

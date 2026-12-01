@@ -7,7 +7,11 @@ import { queryKeys } from "../../app/queryClient";
 const COMMANDS: { command: string; label: string; confirm?: string }[] = [
   { command: "LISTEN", label: "静默倾听" },
   { command: "PAUSE", label: "暂停" },
-  { command: "RESUME", label: "恢复" },
+  {
+    command: "RESUME",
+    label: "恢复",
+    confirm: "恢复后系统会继续主动追问。确定恢复？",
+  },
   { command: "REVIEW", label: "阶段复盘" },
   { command: "CLOSE", label: "结束会话", confirm: "结束后会话只读，未决事项会保留。确定结束？" },
 ];

@@ -1,15 +1,37 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Button, Card, Form, Input, List, Modal, Space, Tabs, Tag, Typography, message } from "antd";
+import {
+  Button,
+  Card,
+  Form,
+  Input,
+  List,
+  Modal,
+  Select,
+  Space,
+  Tabs,
+  Tag,
+  Typography,
+  message,
+} from "antd";
 import { api } from "../../shared/api/client";
 import type { ConflictDto, FollowUpDto } from "../../shared/api/types";
 import { IMPACT_LABELS } from "../../shared/labels";
 import { EmptyState, ErrorState, Loading } from "../../shared/components/StateViews";
 import { queryKeys } from "../../app/queryClient";
 
-export function ConflictPanel({ sessionId }: { sessionId: string }) {
+export function ConflictPanel({
+  sessionId,
+  onSelectRequirement,
+}: {
+  sessionId: string;
+  onSelectRequirement?: (requirementId: string) => void;
+}) {
   const queryClient = useQueryClient();
   const [resolving, setResolving] = useState<ConflictDto | null>(null);
+  const [impactFilter, setImpactFilter] = useState<string[]>([]);
+  const [conflictStatusFilter, setConflictStatusFilter] = useState<string[]>([]);
+  const [followUpStatusFilter, setFollowUpStatusFilter] = useState<string[]>([]);
   const [form] = Form.useForm();
 
   const conflictsQuery = useQuery({
@@ -20,6 +42,22 @@ export function ConflictPanel({ sessionId }: { sessionId: string }) {
     queryKey: queryKeys.followUps(sessionId),
     queryFn: () => api.listFollowUps(sessionId),
   });
+
+  const conflicts = useMemo(() => {
+    const rows = conflictsQuery.data?.items ?? [];
+    return rows.filter(
+      (row) =>
+        (impactFilter.length === 0 || impactFilter.includes(row.impact_level)) &&
+        (conflictStatusFilter.length === 0 || conflictStatusFilter.includes(row.status)),
+    );
+  }, [conflictsQuery.data, impactFilter, conflictStatusFilter]);
+
+  const followUps = useMemo(() => {
+    const rows = followUpsQuery.data?.items ?? [];
+    return rows.filter(
+      (row) => followUpStatusFilter.length === 0 || followUpStatusFilter.includes(row.status),
+    );
+  }, [followUpsQuery.data, followUpStatusFilter]);
 
   const resolveMutation = useMutation({
     mutationFn: (summary: string) =>
@@ -59,9 +97,38 @@ export function ConflictPanel({ sessionId }: { sessionId: string }) {
           ) : conflictsQuery.isError ? (
             <ErrorState message={(conflictsQuery.error as Error).message} />
           ) : (
-            <List
-              dataSource={conflictsQuery.data?.items ?? []}
-              locale={{ emptyText: <EmptyState description="暂无冲突" /> }}
+            <>
+              <Space wrap style={{ marginBottom: 8 }}>
+                <Select
+                  mode="multiple"
+                  allowClear
+                  placeholder="影响等级"
+                  aria-label="按冲突影响等级筛选"
+                  style={{ minWidth: 160 }}
+                  value={impactFilter}
+                  onChange={setImpactFilter}
+                  options={Object.entries(IMPACT_LABELS).map(([value, label]) => ({
+                    value,
+                    label: label.text,
+                  }))}
+                />
+                <Select
+                  mode="multiple"
+                  allowClear
+                  placeholder="冲突状态"
+                  aria-label="按冲突状态筛选"
+                  style={{ minWidth: 160 }}
+                  value={conflictStatusFilter}
+                  onChange={setConflictStatusFilter}
+                  options={[
+                    { value: "OPEN", label: "待处理" },
+                    { value: "RESOLVED", label: "已解决" },
+                  ]}
+                />
+              </Space>
+              <List
+                dataSource={conflicts}
+                locale={{ emptyText: <EmptyState description="暂无冲突" /> }}
               renderItem={(conflict) => (
                 <Card size="small" style={{ marginBottom: 8 }} title={
                   <Space>
@@ -73,9 +140,20 @@ export function ConflictPanel({ sessionId }: { sessionId: string }) {
                   </Space>
                 }>
                   <Typography.Paragraph>{conflict.description}</Typography.Paragraph>
-                  <Typography.Text type="secondary">
-                    涉及：{conflict.participants.map((p) => p.display_no || p.requirement_id).join("、")}
-                  </Typography.Text>
+                  <Typography.Text type="secondary">涉及：</Typography.Text>
+                  <Space wrap size={4}>
+                    {conflict.participants.map((participant) => (
+                      <Button
+                        key={participant.requirement_id}
+                        type="link"
+                        size="small"
+                        style={{ padding: 0 }}
+                        onClick={() => onSelectRequirement?.(participant.requirement_id)}
+                      >
+                        {participant.display_no || participant.requirement_id}
+                      </Button>
+                    ))}
+                  </Space>
                   {conflict.resolution_question ? (
                     <Typography.Paragraph type="warning">{conflict.resolution_question}</Typography.Paragraph>
                   ) : null}
@@ -89,6 +167,7 @@ export function ConflictPanel({ sessionId }: { sessionId: string }) {
                 </Card>
               )}
             />
+            </>
           ),
         },
         {
@@ -97,9 +176,25 @@ export function ConflictPanel({ sessionId }: { sessionId: string }) {
           children: followUpsQuery.isLoading ? (
             <Loading />
           ) : (
-            <List<FollowUpDto>
-              dataSource={followUpsQuery.data?.items ?? []}
-              locale={{ emptyText: <EmptyState description="暂无待跟进事项" /> }}
+            <>
+              <Space wrap style={{ marginBottom: 8 }}>
+                <Select
+                  mode="multiple"
+                  allowClear
+                  placeholder="跟进状态"
+                  aria-label="按跟进状态筛选"
+                  style={{ minWidth: 160 }}
+                  value={followUpStatusFilter}
+                  onChange={setFollowUpStatusFilter}
+                  options={[
+                    { value: "OPEN", label: "待处理" },
+                    { value: "RESOLVED", label: "已解决" },
+                  ]}
+                />
+              </Space>
+              <List<FollowUpDto>
+                dataSource={followUps}
+                locale={{ emptyText: <EmptyState description="暂无待跟进事项" /> }}
               renderItem={(item) => (
                 <List.Item
                   actions={[
@@ -124,9 +219,15 @@ export function ConflictPanel({ sessionId }: { sessionId: string }) {
                       <Space>
                         <Tag color={item.status === "OPEN" ? "purple" : "green"}>{item.status}</Tag>
                         <Tag>{item.follow_up_type}</Tag>
-                        <span>
-                          {item.requirement_display_no ?? item.requirement_id} · {item.todo}
-                        </span>
+                        <Button
+                          type="link"
+                          size="small"
+                          style={{ padding: 0 }}
+                          onClick={() => onSelectRequirement?.(item.requirement_id)}
+                        >
+                          {item.requirement_display_no ?? item.requirement_id}
+                        </Button>
+                        <span>· {item.todo}</span>
                       </Space>
                     }
                     description={<span className="meta-text">责任角色：{item.responsible_role ?? "未指定"}</span>}
@@ -134,6 +235,7 @@ export function ConflictPanel({ sessionId }: { sessionId: string }) {
                 </List.Item>
               )}
             />
+            </>
           ),
         },
         ]}

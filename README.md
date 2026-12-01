@@ -11,6 +11,8 @@
   [SSE](specs/001-requirement-collection-mvp/contracts/sse-events.md) ·
   [AnalysisProposal Schema](specs/001-requirement-collection-mvp/contracts/analysis-proposal.schema.json)
 - 宪章：[.specify/memory/constitution.md](.specify/memory/constitution.md)
+- 实现架构：[docs/architecture.md](docs/architecture.md) · API 使用：[docs/api.md](docs/api.md)
+- 运维手册：[备份与恢复](docs/runbooks/backup_restore.md)
 
 ## 架构（模块化单体）
 
@@ -108,10 +110,11 @@ LLM_TIMEOUT_SECONDS=90
 
 ```bash
 uv run pytest tests/unit            # 状态机、冲突规则、DLP、Schema、快照、问题规划（无需数据库）
-uv run pytest tests/security        # SC-013 DLP 冻结样例集（无需数据库）
+uv run pytest tests/security        # DLP 冻结集 + 租户/角色/Prompt Injection/日志白名单矩阵
 uv run pytest tests/integration     # 真实 PostgreSQL + Mock LLM（先启动 compose 并执行种子）
-uv run pytest tests/contract        # REST 契约（真实 PostgreSQL + 种子；无需 Worker）
-uv run pytest -q                    # 全部
+uv run pytest tests/contract        # REST/SSE 契约（真实 PostgreSQL + 种子；无需 Worker）
+uv run pytest tests/evals           # 冻结 LLM 评测（Mock Provider）
+uv run pytest -q                    # 全部（当前 194 passed）
 npm --prefix frontend run test:unit
 npm --prefix frontend run test:e2e  # 需要 E2E_RUN=1 + 运行中的后端
 ```
@@ -133,17 +136,38 @@ npm --prefix frontend run test:e2e  # 需要 E2E_RUN=1 + 运行中的后端
   ```
 - `.env`、`.venv/`、`node_modules/`、构建产物与本地诊断文件均已忽略；提交前用 `git status` 确认没有密钥进入暂存区。
 
+## 验证状态（2026-12-01）
+
+- 后端：`uv run pytest -q` **194 passed**（unit / integration / contract / security / evals）；
+  `ruff` 0、`pyright` 0。覆盖 DLP 冻结集、RLS、审计、租户越权、Prompt Injection、日志白名单、
+  真实进程 kill、SSE `Last-Event-ID` 补拉。
+- 冻结评测：意图准确率 **1.000**、关键字段 F1 **1.000**（8 条冻结用例，Mock Provider）。
+- 前端：`typecheck` / `lint`（0 errors）/ `test:unit`（6 passed）/ `build` 通过；
+  Playwright E2E（9 个 spec / 11 tests，系统 Edge）已通过，需 `E2E_RUN=1` 与运行中的后端。
+- 负载：100 用户 / 5 分钟 Mock Provider 运行，13,891 请求、0 失败、聚合 P95 2s。
+- 数据库：`alembic upgrade head`（0001→0003）、`migration_check` 无漂移；
+  `app_runtime` 非 Superuser/无 `BYPASSRLS`/不拥有表，参考表只读，RLS 租户隔离验证通过。
+- 管理员紧急访问（T159）：申请 → 另一名平台管理员审批 → 15 分钟单次只读，
+  执行写 `admin.emergency_access` 审计（`result_status`/`source_ip`）。
+- Phase 11/12/13：CHANGE 报告列出 `V前 → V后` 与变更字段，并仅重复自上次同类型快照以来
+  变化的冲突/待跟进项；场景/范围变更重算问题计划；院区/科室/病区与标签范围授权；
+  创建会话校验范围；
+  `EXTERNAL_CONFIRMATION_REQUIRED` 生成待跟进项；报告展示范围/风险；Markdown 导出写
+  `report.exported` 审计；报告生成 P95 测试（≤30s）；UNIT_MANAGER 越界访问测试。
+- 质量门禁签核见 `specs/001-requirement-collection-mvp/tasks.md` 的 T166 小节。
+
 ## 已知限制 / 待完善
 
-- `migrations/versions/0001_initial_schema.py` 采用**绑定 ORM metadata** 的初始迁移（见文件头说明）：
-  新建库与代码一定一致，但**模型变更必须新增迁移**，CI 的 `migration_check` 会拦截漂移。生产冻结前建议替换为显式 DDL 快照。
-- 已验证（2026-11-29）：`ruff check`、`ruff format`、`pyright`、`pytest tests/unit tests/security`（60 passed），
-  以及前端 `typecheck` / `lint` / `test:unit`（6 passed）/ `build` 均通过。
-- 数据库已在本机实跑（PostgreSQL 18.7 + Redis 8.2）：`alembic upgrade head`（0001→0002）、
-  `migration_check` 无漂移；`app_runtime`/`app_migrator` 角色与设计一致，RLS 租户隔离与
-  “全局参考表只读”均验证通过。
-- 端到端冒烟已通过：登录 → 建会话 → 发消息 → 4 字段 → 2 需求（TO_CONFIRM / TO_VERIFY）→
-  STAGE 报告；确认不改变 `authority_status`；业务用户核验 403、核验人 201；报告快照不可变。
-- 仍待补：`tests/integration`、`tests/contract`、Playwright E2E、Locust 压测与冻结评测套件。
-- 性能/评测门禁（Locust、冻结 LLM 评测集）与完整 E2E 套件尚未落地，见 `tasks.md` 末尾状态说明。
-- 前端 `package-lock.json` 需在首次 `npm install` 后提交，CI 才能使用 `npm ci`。
+- `migrations/versions/0001_initial_schema.py` 采用**绑定 ORM metadata** 的初始迁移：
+  新建库与代码一定一致，但**模型变更必须新增迁移**，CI 的 `migration_check` 会拦截漂移。
+  决策与理由见 `specs/001-requirement-collection-mvp/plan.md` 的 Migration Decision；
+  生产冻结前仍需生成显式 DDL 基线并复验。
+- 管理员紧急访问（T159）已实现；MVP 要求平台管理员对目标租户有有效成员关系
+  （RLS），无成员关系的跨租户紧急访问不在本期范围。
+- 真实模型验收样本拆分（T171）与部署容量/真实模型延迟评审（T175）等待院方输入，
+  当前按约定跳过；冻结评测为确定性 Mock Provider 回归。
+- 组织单位标签映射目前是 MVP 演示字典（普通病区→WARD_GENERAL 等）；未知标签对有范围
+  授权的用户会被安全拒绝。生产前需替换为院方正式组织字典。
+- 备份恢复见 [docs/runbooks/backup_restore.md](docs/runbooks/backup_restore.md)；
+  生产 RPO/RTO 需院方确认。
+- 前端 `package-lock.json` 已在首次 `npm install` 后提交；CI 使用 `npm ci`。

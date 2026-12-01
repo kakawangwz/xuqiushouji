@@ -22,6 +22,7 @@ from roster_agent.infrastructure.auth.service import AuthService
 from roster_agent.infrastructure.db.repositories.job_repository import SessionEventRepository
 from roster_agent.infrastructure.db.repositories.session_repository import SessionRepository
 from roster_agent.infrastructure.db.session_factory import get_session_factory
+from roster_agent.infrastructure.observability.metrics import record_sse
 
 router = APIRouter(tags=["events"])
 
@@ -84,6 +85,7 @@ def stream_events(
 
     def generator() -> Iterator[str]:
         nonlocal cursor
+        record_sse("connected")
         started = time.monotonic()
         polls = 0
         while time.monotonic() - started < MAX_STREAM_SECONDS:
@@ -111,11 +113,14 @@ def stream_events(
                 events_repo = SessionEventRepository(db)
                 latest = events_repo.latest_seq(current.tenant_id, session_id)
                 if cursor and latest - cursor > RESET_WINDOW:
+                    record_sse("reset")
                     payload = {"reason": "EVENT_WINDOW_EXPIRED", "latest_event_seq": latest}
                     yield f"id: {latest}\nevent: reset_required\ndata: {json.dumps(payload, ensure_ascii=False)}\n\n"
                     cursor = latest
                     continue
                 events = events_repo.after(current.tenant_id, session_id, cursor)
+                if events:
+                    record_sse("replayed", len(events))
                 for event in events:
                     cursor = event.event_seq
                     data = json.dumps(event.payload_json, ensure_ascii=False)

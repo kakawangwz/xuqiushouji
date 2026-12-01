@@ -6,6 +6,7 @@ fields directly (constitution III) and never decide business state.
 
 from __future__ import annotations
 
+import time
 import uuid
 from contextlib import asynccontextmanager
 
@@ -34,7 +35,8 @@ from roster_agent.application.dto.errors import ApiError, from_domain_error
 from roster_agent.config.settings import get_settings
 from roster_agent.domain.errors import DomainError
 from roster_agent.infrastructure.observability.logging import configure_logging, get_logger
-from roster_agent.infrastructure.observability.tracing import configure_tracing
+from roster_agent.infrastructure.observability.metrics import record_http
+from roster_agent.infrastructure.observability.tracing import configure_tracing, span
 
 logger = get_logger(__name__)
 
@@ -43,7 +45,18 @@ class RequestIdMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next):
         request_id = request.headers.get("X-Request-Id") or str(uuid.uuid4())
         request.state.request_id = request_id
-        response = await call_next(request)
+        started = time.perf_counter()
+        with span(
+            "http.request",
+            http_method=request.method,
+            http_path=request.url.path,
+        ) as current:
+            response = await call_next(request)
+            duration_ms = (time.perf_counter() - started) * 1000
+            current.set_attribute("http_status", response.status_code)
+            current.set_attribute("duration_ms", round(duration_ms, 2))
+        route_path = getattr(request.scope.get("route"), "path", request.url.path)
+        record_http(response.status_code, route_path, duration_ms)
         response.headers["X-Request-Id"] = request_id
         return response
 

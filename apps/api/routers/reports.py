@@ -65,6 +65,13 @@ def get_report(report_id: uuid.UUID, context: RequestContext = Depends(ctx)) -> 
 
 @router.get("/reports/{report_id}/markdown", response_model=ReportMarkdownResponse)
 def get_report_markdown(
-    report_id: uuid.UUID, context: RequestContext = Depends(ctx)
+    report_id: uuid.UUID,
+    request: Request,
+    context: RequestContext = Depends(ctx),
 ) -> ReportMarkdownResponse:
-    return context.services.report_service.markdown(context.principal, report_id)
+    return context.services.report_service.markdown(
+        context.principal,
+        report_id,
+        request_id=request_id_of(request),
+        source_ip=request.client.host if request.client else None,
+    )

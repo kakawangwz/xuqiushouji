@@ -6,6 +6,7 @@ Response DTOs always expose the three independent requirement attributes
 
 from __future__ import annotations
 
+import uuid
 from datetime import date, datetime
 from typing import Any, Literal
 
@@ -22,6 +23,8 @@ from roster_agent.domain.enums import (
     DeletionResourceType,
     DetectorType,
     DimensionCode,
+    EmergencyAccessResourceType,
+    EmergencyAccessStatus,
     FollowUpStatus,
     FollowUpType,
     ImpactLevel,
@@ -144,6 +147,8 @@ class PatchSessionRequest(BaseModel):
     model_config = FROZEN
     title: str | None = Field(default=None, min_length=1, max_length=200)
     expected_revision: int | None = Field(default=None, ge=1)
+    scenario_type: ScenarioType | None = None
+    scope: SessionScopeRequest | None = None
 
 
 class SessionControlRequest(BaseModel):
@@ -558,6 +563,50 @@ class ExecuteDeletionRequest(BaseModel):
     model_config = FROZEN
     expected_status: DeletionRequestStatus
     confirmation: Literal["EXECUTE"]
+
+
+# --------------------------------------------------------------------------
+# Admin: emergency access (T159)
+# --------------------------------------------------------------------------
+class CreateEmergencyAccessRequest(BaseModel):
+    model_config = FROZEN
+    resource_type: EmergencyAccessResourceType
+    resource_id: uuid.UUID
+    reason: str = Field(min_length=1, max_length=1000)
+
+
+class EmergencyAccessDecisionRequest(BaseModel):
+    model_config = FROZEN
+    expected_status: EmergencyAccessStatus
+    decision_note: str | None = Field(default=None, max_length=1000)
+
+
+class ExecuteEmergencyAccessRequest(BaseModel):
+    model_config = FROZEN
+    expected_status: EmergencyAccessStatus = EmergencyAccessStatus.APPROVED
+
+
+class EmergencyAccessDto(BaseModel):
+    request_id: str
+    resource_type: EmergencyAccessResourceType
+    resource_id: str
+    reason: str
+    status: EmergencyAccessStatus
+    requested_by: str
+    approved_by: str | None = None
+    decision_note: str | None = None
+    decided_at: datetime | None = None
+    granted_at: datetime | None = None
+    expires_at: datetime | None = None
+    executed_by: str | None = None
+    executed_at: datetime | None = None
+    created_at: datetime
+    updated_at: datetime
+
+
+class EmergencyAccessExecuteResponse(BaseModel):
+    request: EmergencyAccessDto
+    resource: dict[str, Any]
 
 
 # --------------------------------------------------------------------------

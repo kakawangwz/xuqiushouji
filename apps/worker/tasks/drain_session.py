@@ -19,6 +19,12 @@ from roster_agent.domain.errors import DomainError
 from roster_agent.infrastructure.db.session_factory import session_scope
 from roster_agent.infrastructure.llm.prompt_manager import PromptManager
 from roster_agent.infrastructure.observability.logging import get_logger
+from roster_agent.infrastructure.observability.metrics import (
+    record_business,
+    record_lease,
+    record_worker,
+)
+from roster_agent.infrastructure.observability.tracing import span
 
 logger = get_logger(__name__)
 
@@ -39,14 +45,24 @@ def drain_session(self, tenant_id: str, session_id: str) -> dict[str, str]:
         services = build_services(db, settings=settings, with_orchestrator=True)
         handle = services.lease_service.acquire(tid, sid, ttl_seconds=settings.session_lease_seconds)
     if handle is None:
+        record_lease("busy")
+        record_worker("session-drain", "lease_busy")
         logger.info("drain.lease_busy", session_id=session_id)
         return {"status": "lease_busy"}
+    record_lease("acquired")
 
     processed = 0
     try:
         while True:
             try:
-                outcome = _process_one(tid, sid, handle, settings)
+                with span(
+                    "worker.message",
+                    session_id=str(sid),
+                    queue="session-drain",
+                ) as current:
+                    outcome = _process_one(tid, sid, handle, settings)
+                    if outcome is not None:
+                        current.set_attribute("status", outcome.status.value)
             except _ProcessingFailure as failure:
                 with session_scope(tid) as db:
                     services = build_services(db, settings=settings, with_orchestrator=True)
@@ -62,6 +78,8 @@ def drain_session(self, tenant_id: str, session_id: str) -> dict[str, str]:
                         retryable=failure.retryable,
                         provider_info=("unknown", "unknown", prompt.version, prompt.content_hash),
                     )
+                record_worker("session-drain", outcome.status.value)
+                record_business(event_type="message_processed", status=outcome.status.value)
                 logger.warning(
                     "drain.message_failed",
                     session_id=session_id,
@@ -74,12 +92,15 @@ def drain_session(self, tenant_id: str, session_id: str) -> dict[str, str]:
                 break
             if outcome is None:
                 break
+            record_worker("session-drain", outcome.status.value)
+            record_business(event_type="message_processed", status=outcome.status.value)
             processed += 1
             if outcome.status is not ProcessStatus.COMPLETED:
                 break
     finally:
         with session_scope(tid) as db:
             build_services(db, settings=settings).lease_service.release(handle)
+        record_lease("released")
     return {"status": "drained", "processed": str(processed)}
 
 

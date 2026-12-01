@@ -214,7 +214,12 @@ export function WorkspacePage() {
                 {
                   key: "conflicts",
                   label: "冲突 / 跟进",
-                  children: <ConflictPanel sessionId={sessionId} />,
+                  children: (
+                    <ConflictPanel
+                      sessionId={sessionId}
+                      onSelectRequirement={(requirementId) => setSelectedRequirement(requirementId)}
+                    />
+                  ),
                 },
                 {
                   key: "reports",

@@ -57,8 +57,13 @@
 | POST | `/sessions` | 创建 Session | 201 |
 | GET | `/sessions` | 授权范围内会话列表 | 200 |
 | GET | `/sessions/{session_id}` | 会话详情/状态/版本 | 200 |
-| PATCH | `/sessions/{session_id}` | 修改标题等允许编辑的元信息 | 200 |
+| PATCH | `/sessions/{session_id}` | 修改标题、场景参数或范围（场景/范围变化触发问题计划重算） | 200 |
 | POST | `/sessions/{session_id}/controls` | `LISTEN`/`PAUSE`/`RESUME`/`REVIEW`/`CLOSE` | 200 |
+
+`PATCH /sessions/{session_id}` 可携带 `title`、`scenario_type`、`scope` 与
+`expected_revision`。`scenario_type` 变化会重新计算受影响的问题节点
+（`question_plan_revision` 递增）；`scope` 变化必须仍在操作者授权范围内
+（否则 `403 FORBIDDEN`），并记录 `session.scope_changed` 审计。
 
 **创建 Session**：
 
@@ -281,6 +286,10 @@ Idempotency-Key: <client-uuid>
 - 生成前检查未决冲突/待跟进并提醒；允许带未决项生成。
 - 报告绑定 `snapshot_revision`、`report_version`、生成人、生成时间；后续对话不改变已生成内容。
 - 任一有权限用户可生成并定稿，无需会签。
+- `CHANGE` 报告仅包含自上次同类型报告快照以来发生变化的已确认/待确认需求、
+  冲突与待跟进项，并列出需求版本 `V前 → V后` 与变更字段；无同类型历史时自会话开始。
+- 报告 Markdown 渲染需求适用范围与分析风险标记；`GET /reports/{id}/markdown`
+  是 MVP 的导出路径，写 `report.exported` 审计（`result_status`、`source_ip`）。
 
 ### 2.7 受控删除与留存
 
@@ -361,7 +370,82 @@ Idempotency-Key: <client-uuid>
 - 默认不自动清理；只有配置了保留期限且院方书面策略允许时才可创建请求。
 - 删除请求、审批/驳回、执行范围与结果全部写 `audit_events`，包含 `result_status`。
 
-### 2.8 SSE
+### 2.8 管理员紧急访问（T159）
+
+| Method | Endpoint | 用途 | 成功 |
+|---|---|---|---|
+| POST | `/admin/emergency-access-requests` | `PLATFORM_ADMIN` 申请一次只读紧急访问（需 `Idempotency-Key`） | 201 |
+| GET | `/admin/emergency-access-requests/{request_id}` | 查询申请/审批/执行状态 | 200 |
+| POST | `/admin/emergency-access-requests/{request_id}/approve` | 另一名 `PLATFORM_ADMIN` 审批 | 200 |
+| POST | `/admin/emergency-access-requests/{request_id}/reject` | 另一名 `PLATFORM_ADMIN` 驳回（终态） | 200 |
+| POST | `/admin/emergency-access-requests/{request_id}/execute` | 申请人在批准后 15 分钟内执行一次只读访问 | 200 |
+
+**创建请求**：
+
+```http
+POST /api/v1/admin/emergency-access-requests
+Idempotency-Key: <client-uuid>
+{
+  "resource_type": "REQUIREMENT",
+  "resource_id": "uuid",
+  "reason": "紧急排障需要查看需求原文"
+}
+```
+
+`resource_type`：`SESSION`、`REQUIREMENT`、`REPORT`。创建返回 `201`：
+
+```json
+{
+  "request_id": "uuid",
+  "resource_type": "REQUIREMENT",
+  "resource_id": "uuid",
+  "status": "PENDING_APPROVAL",
+  "requested_by": "uuid",
+  "created_at": "2026-12-01T09:00:00Z",
+  "updated_at": "2026-12-01T09:00:00Z"
+}
+```
+
+**审批/驳回**：
+
+```http
+POST /api/v1/admin/emergency-access-requests/{request_id}/approve
+{
+  "expected_status": "PENDING_APPROVAL",
+  "decision_note": "同意紧急排障"
+}
+```
+
+- `approved_by` 必须不同于 `requested_by`（服务校验 + 数据库 CHECK 双重约束）。
+- 批准时写 `granted_at` 与 `expires_at = granted_at + 15 分钟`。
+- `expected_status` 不匹配返回 `409 VERSION_CONFLICT`；非 `PENDING_APPROVAL` 返回 `422 DOMAIN_VALIDATION_FAILED`。
+- 驳回与审批使用同一请求体；驳回为终态。
+
+**执行**：
+
+```http
+POST /api/v1/admin/emergency-access-requests/{request_id}/execute
+{"expected_status": "APPROVED"}
+```
+
+```json
+200 OK
+{
+  "request": {"request_id": "uuid", "status": "EXPIRED", "...": "..."},
+  "resource": {"requirement_id": "uuid", "display_no": "REQ-001", "...": "..."}
+}
+```
+
+- 单次执行：成功后状态置 `EXPIRED`；再次执行返回 `409 VERSION_CONFLICT`。
+- 过期或资源已不存在：状态置 `EXPIRED`，返回
+  `409 {"code":"EMERGENCY_ACCESS_EXPIRED"}` 或 `404 {"code":"RESOURCE_NOT_FOUND"}`，
+  并写 `admin.emergency_access` 失败审计（事务提交，不因错误回滚审计）。
+- 审计：`emergency_access.requested/approved/rejected`；执行写
+  `admin.emergency_access`，含 `result_status`、`source_ip`、`request_id`。
+- MVP 约束：平台管理员必须对目标租户有有效成员关系（RLS 隔离）；无成员关系的
+  跨租户紧急访问不在本期范围。
+
+### 2.9 SSE
 
 `GET /sessions/{session_id}/events` 详见 [sse-events.md](./sse-events.md)。
 

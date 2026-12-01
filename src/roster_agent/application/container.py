@@ -26,6 +26,7 @@ from roster_agent.application.services.authorization import AuthorizationService
 from roster_agent.application.services.conflict_semantic import SemanticConflictAdapter
 from roster_agent.application.services.conflict_service import ConflictService
 from roster_agent.application.services.context_builder import ContextBuilder
+from roster_agent.application.services.emergency_access_service import EmergencyAccessService
 from roster_agent.application.services.event_service import EventService
 from roster_agent.application.services.evidence_service import EvidenceService
 from roster_agent.application.services.follow_up_service import FollowUpService
@@ -47,6 +48,9 @@ from roster_agent.infrastructure.db.repositories.audit_repository import (
     DeletionRequestRepository,
 )
 from roster_agent.infrastructure.db.repositories.conflict_repository import ConflictRepository
+from roster_agent.infrastructure.db.repositories.emergency_repository import (
+    EmergencyAccessRepository,
+)
 from roster_agent.infrastructure.db.repositories.evidence_repository import (
     EvidenceRepository,
     FollowUpRepository,
@@ -110,6 +114,7 @@ class Services:
     follow_up_service: FollowUpService
     report_service: ReportService
     retention: RetentionService
+    emergency_access: EmergencyAccessService
     lease_service: SessionLeaseService
     orchestrator: AgentOrchestrator | None
 
@@ -141,6 +146,7 @@ def build_services(
     leases = LeaseRepository(db)
     audit_repo = AuditRepository(db)
     deletions = DeletionRequestRepository(db)
+    emergency_requests = EmergencyAccessRepository(db)
 
     events = EventService(
         sessions=sessions,
@@ -222,6 +228,7 @@ def build_services(
         sessions=sessions,
         messages=messages,
         requirements=requirements,
+        analyses=analyses,
         evidences=evidences,
         follow_ups=follow_ups,
         conflicts=conflicts,
@@ -235,6 +242,17 @@ def build_services(
         dispatcher=dispatcher,
     )
     retention = RetentionService(deletions=deletions, events=events, audit=audit, authz=authz)
+    emergency_access = EmergencyAccessService(
+        requests=emergency_requests,
+        sessions=sessions,
+        requirements=requirements,
+        reports=reports,
+        session_service=session_service,
+        requirement_service=requirement_service,
+        report_service=report_service,
+        audit=audit,
+        authz=authz,
+    )
     lease_service = SessionLeaseService(leases)
 
     orchestrator: AgentOrchestrator | None = None
@@ -303,6 +321,7 @@ def build_services(
         follow_up_service=follow_up_service,
         report_service=report_service,
         retention=retention,
+        emergency_access=emergency_access,
         lease_service=lease_service,
         orchestrator=orchestrator,
     )

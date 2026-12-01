@@ -21,6 +21,8 @@ import httpx
 
 from roster_agent.domain.errors import LLMProviderError
 from roster_agent.infrastructure.llm.base import LLMRequest, LLMResponse
+from roster_agent.infrastructure.observability.metrics import record_llm
+from roster_agent.infrastructure.observability.tracing import span
 
 _JSON_FENCE = "```"
 
@@ -81,19 +83,22 @@ class HttpProvider:
             headers["Authorization"] = f"Bearer {self.api_key}"
         started = time.perf_counter()
         try:
-            response = httpx.post(
-                self.endpoint,
-                json=self._body(request),
-                headers=headers,
-                timeout=min(request.timeout_seconds, self.timeout_seconds),
-            )
-            response.raise_for_status()
+            with span("llm.analyze", provider=self.name, model=self.model):
+                response = httpx.post(
+                    self.endpoint,
+                    json=self._body(request),
+                    headers=headers,
+                    timeout=min(request.timeout_seconds, self.timeout_seconds),
+                )
+                response.raise_for_status()
         except httpx.HTTPStatusError as exc:
+            record_llm(self.name, "FAILED", (time.perf_counter() - started) * 1000, None)
             raise LLMProviderError(
                 "Model endpoint returned an error",
                 details={"status_code": exc.response.status_code},
             ) from exc
         except httpx.HTTPError as exc:
+            record_llm(self.name, "FAILED", (time.perf_counter() - started) * 1000, None)
             raise LLMProviderError("Model endpoint failed") from exc
         elapsed = int((time.perf_counter() - started) * 1000)
         try:
@@ -106,6 +111,7 @@ class HttpProvider:
         except (KeyError, IndexError, TypeError, json.JSONDecodeError) as exc:
             raise LLMProviderError("Model response did not contain a JSON proposal") from exc
         usage = data.get("usage") or {}
+        record_llm(self.name, "SUCCESS", elapsed, usage.get("prompt_tokens"))
         return LLMResponse(
             payload=payload,
             provider=self.name,

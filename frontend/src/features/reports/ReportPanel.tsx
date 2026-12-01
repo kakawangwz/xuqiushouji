@@ -8,6 +8,7 @@ import { queryKeys } from "../../app/queryClient";
 export function ReportPanel({ sessionId }: { sessionId: string }) {
   const queryClient = useQueryClient();
   const [previewId, setPreviewId] = useState<string | null>(null);
+  const [finalOpen, setFinalOpen] = useState(false);
 
   const reportsQuery = useQuery({
     queryKey: queryKeys.reports(sessionId),
@@ -41,7 +42,7 @@ export function ReportPanel({ sessionId }: { sessionId: string }) {
           <Button onClick={() => requestMutation.mutate("STAGE")} loading={requestMutation.isPending}>
             阶段报告
           </Button>
-          <Button onClick={() => requestMutation.mutate("FINAL")} loading={requestMutation.isPending}>
+          <Button onClick={() => setFinalOpen(true)} loading={requestMutation.isPending}>
             最终报告
           </Button>
           <Button onClick={() => requestMutation.mutate("CHANGE")} loading={requestMutation.isPending}>
@@ -90,6 +91,25 @@ export function ReportPanel({ sessionId }: { sessionId: string }) {
           </Card>
         )}
       />
+
+      <Modal
+        title="生成最终报告"
+        open={finalOpen}
+        onCancel={() => setFinalOpen(false)}
+        onOk={() => {
+          setFinalOpen(false);
+          requestMutation.mutate("FINAL");
+        }}
+        okText="生成最终报告"
+        cancelText="取消"
+      >
+        <Alert
+          type="warning"
+          showIcon
+          message="未决事项会保留"
+          description="若仍有未决冲突或待跟进事项，报告会按当前快照生成并单列这些事项；生成报告不等于需求收集已完成。"
+        />
+      </Modal>
 
       <Modal
         title="报告预览"

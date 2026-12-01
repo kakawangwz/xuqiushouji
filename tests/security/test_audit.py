@@ -2,8 +2,9 @@
 
 ``source_ip`` is asserted where the API captures it (login and message intake);
 other actions record it when the caller supplies it (worker/report actions have
-no request context).  Admin emergency access has no endpoint in the REST
-contract or implementation and is intentionally not covered here.
+no request context).  Admin emergency access (T159) is covered end-to-end: the
+execute step must append ``admin.emergency_access`` with ``result_status`` and
+``source_ip``.
 """
 
 from __future__ import annotations
@@ -189,6 +190,51 @@ def test_controlled_deletion_chain_is_audited(
     assert {"deletion.requested", "deletion.approved", "deletion.executed"} <= actions
     assert all(row.result_status == "SUCCESS" for row in rows)
     assert all(row.source_ip for row in rows)
+
+
+def test_admin_emergency_access_is_audited(
+    api_client: TestClient,
+    platform_one_headers: dict[str, str],
+    platform_two_headers: dict[str, str],
+    requirement_factory,
+    principal_bundle,
+) -> None:
+    _, principal = principal_bundle
+    requirement = requirement_factory()
+    created = api_client.post(
+        f"{BASE}/admin/emergency-access-requests",
+        headers={**platform_one_headers, "Idempotency-Key": str(uuid.uuid4())},
+        json={
+            "resource_type": "REQUIREMENT",
+            "resource_id": requirement["requirement_id"],
+            "reason": "审计覆盖",
+        },
+    )
+    assert created.status_code == 201, created.text
+    request_id = created.json()["request_id"]
+    approved = api_client.post(
+        f"{BASE}/admin/emergency-access-requests/{request_id}/approve",
+        headers=platform_two_headers,
+        json={"expected_status": "PENDING_APPROVAL", "decision_note": "同意"},
+    )
+    assert approved.status_code == 200, approved.text
+    executed = api_client.post(
+        f"{BASE}/admin/emergency-access-requests/{request_id}/execute",
+        headers=platform_one_headers,
+        json={"expected_status": "APPROVED"},
+    )
+    assert executed.status_code == 200, executed.text
+
+    rows = _audit(principal, resource_id=request_id)
+    actions = {row.action for row in rows}
+    assert {
+        "emergency_access.requested",
+        "emergency_access.approved",
+        "admin.emergency_access",
+    } <= actions
+    access = next(row for row in rows if row.action == "admin.emergency_access")
+    assert access.result_status == "SUCCESS"
+    assert access.source_ip
 
 
 def test_audit_result_status_values_are_controlled(principal_bundle) -> None:

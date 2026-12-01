@@ -110,6 +110,13 @@ class ReportEvidenceView:
 
 
 @dataclass(frozen=True, slots=True)
+class ReportFieldChangeView:
+    field_code: str
+    before: Any
+    after: Any
+
+
+@dataclass(frozen=True, slots=True)
 class ReportRequirementView:
     requirement_id: str
     display_no: str
@@ -127,6 +134,10 @@ class ReportRequirementView:
     fields: tuple[ReportFieldView, ...] = ()
     evidences: tuple[ReportEvidenceView, ...] = ()
     updated_at: datetime | None = None
+    risk_flags: tuple[str, ...] = ()
+    previous_version_no: int | None = None
+    change_type: str | None = None
+    changed_fields: tuple[ReportFieldChangeView, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -255,6 +266,17 @@ def _requirement_payload(item: ReportRequirementView) -> dict[str, Any]:
         ),
         "version_no": item.version_no,
         "scope": item.scope,
+        "risk_flags": list(item.risk_flags),
+        "previous_version_no": item.previous_version_no,
+        "change_type": item.change_type,
+        "changed_fields": [
+            {
+                "field_code": change.field_code,
+                "before": change.before,
+                "after": change.after,
+            }
+            for change in item.changed_fields
+        ],
         "fields": [
             {
                 "field_code": f.field_code,

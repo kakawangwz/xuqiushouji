@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import time
+
 import redis
 from fastapi import APIRouter, Response
 from sqlalchemy import text
 
 from roster_agent.config.settings import get_settings
 from roster_agent.infrastructure.db.session_factory import get_session_factory
+from roster_agent.infrastructure.observability.metrics import record_db
 
 router = APIRouter(tags=["health"])
 
@@ -23,6 +26,7 @@ def readyz(response: Response) -> dict[str, object]:
     checks: dict[str, str] = {}
     ok = True
 
+    db_started = time.perf_counter()
     try:
         with get_session_factory()() as db:
             db.execute(text("SELECT 1"))
@@ -36,6 +40,8 @@ def readyz(response: Response) -> dict[str, object]:
     except Exception:
         checks["database"] = "error"
         ok = False
+    finally:
+        record_db("readiness", (time.perf_counter() - db_started) * 1000)
 
     try:
         client = redis.Redis.from_url(settings.redis_url, socket_connect_timeout=1)

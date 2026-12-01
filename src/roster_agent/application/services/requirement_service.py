@@ -116,16 +116,101 @@ class RequirementService:
         message: Message,
         analysis: MessageAnalysis,
         fields: list[ExtractedField],
+        target: Requirement | None = None,
     ) -> Requirement:
         if not fields:
             raise DomainError("No fields supplied for capture")
         dimension = DimensionCode(fields[0].dimension_code)
         if any(field.dimension_code != dimension.value for field in fields):
             raise DomainError("A capture group must belong to one dimension")
+        if target is not None:
+            self._ensure_capture_target(session, dimension, target)
+            return self._append_from_fields(session, message, analysis, target, fields)
         existing = self._find_overlapping(session, dimension, fields)
         if existing is not None:
             return self._append_from_fields(session, message, analysis, existing, fields)
         return self._create_new(session, message, analysis, dimension, fields)
+
+    @staticmethod
+    def _ensure_capture_target(
+        session: Session, dimension: DimensionCode, target: Requirement
+    ) -> None:
+        if (
+            target.tenant_id != session.tenant_id
+            or target.session_id != session.id
+            or target.dimension_code != dimension.value
+            or RequirementStatus(target.status) not in ACTIVE_STATUSES
+        ):
+            raise DomainError(
+                "Capture target is not an active requirement of this session and dimension",
+                details={
+                    "target_requirement_id": str(target.id),
+                    "target_dimension": target.dimension_code,
+                    "target_status": target.status,
+                    "expected_dimension": dimension.value,
+                },
+            )
+
+    def resolve_capture_target(
+        self,
+        session: Session,
+        *,
+        dimension: DimensionCode,
+        display_nos: tuple[str, ...],
+        fields: list[ExtractedField],
+    ) -> Requirement | None:
+        """Resolve the requirement a chat modification applies to.
+
+        Technical solution 13.2: prefer the proposal's displayed reference; if
+        it is absent, accept a *unique* active requirement of the same
+        dimension that carries one of the modified field codes and whose scope
+        does not contradict the incoming scope.  Anything ambiguous returns
+        ``None`` so the caller creates a new candidate instead of guessing.
+        """
+        candidates = [
+            requirement
+            for requirement in self.requirements.list_for_session(
+                session.tenant_id, session.id, dimensions=(dimension.value,)
+            )
+            if RequirementStatus(requirement.status) in ACTIVE_STATUSES
+        ]
+        referenced = [row for row in candidates if row.display_no in set(display_nos)]
+        if referenced:
+            # More than one reference for the same dimension is ambiguous.
+            return referenced[0] if len(referenced) == 1 else None
+        incoming_codes = {field.field_code for field in fields}
+        incoming_scopes = [field.scope_json or {} for field in fields]
+        derived: list[Requirement] = []
+        for candidate in candidates:
+            version = self.requirements.current_version(session.tenant_id, candidate.id)
+            if version is None:
+                continue
+            values = self.requirements.field_values(
+                session.tenant_id, candidate.id, version.version_no
+            )
+            if not any(value.field_code in incoming_codes for value in values):
+                continue
+            if not any(
+                self._scopes_compatible(value.scope_json or {}, incoming)
+                for value in values
+                for incoming in incoming_scopes
+            ):
+                continue
+            derived.append(candidate)
+        return derived[0] if len(derived) == 1 else None
+
+    @staticmethod
+    def _scopes_compatible(existing: dict[str, Any], incoming: dict[str, Any]) -> bool:
+        """Missing keys are unknown; a shared key with a different value contradicts."""
+        for key, value in existing.items():
+            if key not in incoming:
+                continue
+            other = incoming[key]
+            if value in (None, "") or other in (None, ""):
+                continue
+            if str(value) != str(other):
+                return False
+        return True
 
     def _find_overlapping(
         self, session: Session, dimension: DimensionCode, fields: list[ExtractedField]
@@ -915,7 +1000,18 @@ class RequirementService:
 
     def detail(self, principal: Principal, requirement_id: uuid.UUID) -> RequirementDetailDto:
         requirement, _session = self._load(principal, requirement_id)
-        tenant_id = principal.tenant_id
+        return self._detail(principal.tenant_id, requirement)
+
+    def emergency_detail(
+        self, tenant_id: uuid.UUID, requirement_id: uuid.UUID
+    ) -> RequirementDetailDto:
+        """Read-only detail for an approved emergency access (T159)."""
+        requirement = self.requirements.get(tenant_id, requirement_id)
+        if requirement is None:
+            raise ResourceNotFound("Requirement not found")
+        return self._detail(tenant_id, requirement)
+
+    def _detail(self, tenant_id: uuid.UUID, requirement: Requirement) -> RequirementDetailDto:
         version = self.requirements.current_version(tenant_id, requirement.id)
         if version is None:
             raise ResourceNotFound("Requirement not found")

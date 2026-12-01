@@ -40,6 +40,7 @@ from roster_agent.domain.report.builder import (
     QuestionPlanView,
     ReportConflictView,
     ReportEvidenceView,
+    ReportFieldChangeView,
     ReportFieldView,
     ReportFollowUpView,
     ReportInput,
@@ -52,8 +53,10 @@ from roster_agent.domain.report.builder import (
 from roster_agent.domain.session.policies import SessionEvent, resolve_transition
 from roster_agent.infrastructure.audit.audit_service import AuditService
 from roster_agent.infrastructure.auth.principal import Principal
+from roster_agent.infrastructure.db.models.evidence import Evidence
 from roster_agent.infrastructure.db.models.report import ReportRequest, ReportSnapshot
 from roster_agent.infrastructure.db.models.session import Session
+from roster_agent.infrastructure.db.repositories.analysis_repository import AnalysisRepository
 from roster_agent.infrastructure.db.repositories.conflict_repository import ConflictRepository
 from roster_agent.infrastructure.db.repositories.evidence_repository import (
     EvidenceRepository,
@@ -79,6 +82,7 @@ class ReportService:
         sessions: SessionRepository,
         messages: MessageRepository,
         requirements: RequirementRepository,
+        analyses: AnalysisRepository,
         evidences: EvidenceRepository,
         follow_ups: FollowUpRepository,
         conflicts: ConflictRepository,
@@ -94,6 +98,7 @@ class ReportService:
         self.sessions = sessions
         self.messages = messages
         self.requirements = requirements
+        self.analyses = analyses
         self.evidences = evidences
         self.follow_ups = follow_ups
         self.conflicts = conflicts
@@ -191,6 +196,7 @@ class ReportService:
             report_version=report_version,
             previous_created_at=previous.created_at if previous else None,
             previous_snapshot_revision=previous.snapshot_revision if previous else None,
+            previous_snapshot_json=previous.snapshot_json if previous else None,
             generated_by_display=generated_by.display_name if generated_by else "",
         )
         document = build_report(report_input)
@@ -256,22 +262,51 @@ class ReportService:
         report_version: int,
         previous_created_at: datetime | None,
         previous_snapshot_revision: int | None,
+        previous_snapshot_json: dict | None,
         generated_by_display: str,
     ) -> ReportInput:
         catalog = get_catalog()
+        previous_versions: dict[str, int] = {}
+        if report_type is ReportType.CHANGE and previous_snapshot_json:
+            for item in previous_snapshot_json.get("requirements", []):
+                if (
+                    isinstance(item, dict)
+                    and item.get("requirement_id") is not None
+                    and item.get("version_no") is not None
+                ):
+                    previous_versions[str(item["requirement_id"])] = int(item["version_no"])
         requirements = []
         for requirement in self.requirements.list_for_session(session.tenant_id, session.id):
             version = self.requirements.current_version(session.tenant_id, requirement.id)
             if version is None:
                 continue
-            if (
-                report_type is ReportType.CHANGE
-                and previous_created_at is not None
-                and version.created_at <= previous_created_at
-            ):
-                continue
+            current_status = RequirementStatus(requirement.status)
+            previous_no = previous_versions.get(str(requirement.id))
+            if report_type is ReportType.CHANGE:
+                # FR-028: only confirmed/to-confirm items that changed since the
+                # previous same-type report (or since session start).
+                if current_status not in {
+                    RequirementStatus.CONFIRMED,
+                    RequirementStatus.TO_CONFIRM,
+                }:
+                    continue
+                if previous_no is not None and previous_no == version.version_no:
+                    continue
             fields = self.requirements.field_values(session.tenant_id, requirement.id, version.version_no)
             evidences = self.evidences.list_for_requirement(session.tenant_id, requirement.id)
+            changed_fields: tuple[ReportFieldChangeView, ...] = ()
+            change_type: str | None = None
+            if report_type is ReportType.CHANGE:
+                if previous_no is None:
+                    change_type = "CREATED"
+                else:
+                    change_type = "UPDATED"
+                    changed_fields = self._changed_fields(
+                        session.tenant_id,
+                        requirement.id,
+                        previous_no,
+                        version.version_no,
+                    )
             requirements.append(
                 ReportRequirementView(
                     requirement_id=str(requirement.id),
@@ -319,6 +354,10 @@ class ReportService:
                         for e in evidences
                     ),
                     updated_at=requirement.updated_at,
+                    risk_flags=self._risk_flags(session.tenant_id, evidences),
+                    previous_version_no=previous_no if report_type is ReportType.CHANGE else None,
+                    change_type=change_type,
+                    changed_fields=changed_fields,
                 )
             )
         conflict_views = []
@@ -332,9 +371,10 @@ class ReportService:
             if (
                 report_type is ReportType.CHANGE
                 and previous_created_at is not None
-                and conflict.created_at <= previous_created_at
-                and conflict.status != ConflictStatus.OPEN.value
+                and conflict.updated_at <= previous_created_at
             ):
+                # FR-028: a change report only carries conflicts that changed
+                # (created or resolved) since the previous same-type snapshot.
                 continue
             conflict_views.append(
                 ReportConflictView(
@@ -347,18 +387,29 @@ class ReportService:
                     resolution_summary=conflict.resolution_summary,
                 )
             )
-        follow_up_views = [
-            ReportFollowUpView(
-                follow_up_id=str(row.id),
-                follow_up_type=FollowUpType(row.follow_up_type),
-                todo=row.todo,
-                status=FollowUpStatus(row.status),
-                responsible_role=row.responsible_role,
-                dependency_material=row.dependency_material,
+        follow_up_views = []
+        for row in self.follow_ups.list_for_session(session.tenant_id, session.id):
+            if report_type is ReportType.CHANGE:
+                if previous_created_at is not None and row.updated_at <= previous_created_at:
+                    # FR-028: unchanged follow-ups are not repeated in a change report.
+                    continue
+                if (
+                    previous_created_at is None
+                    and row.status == FollowUpStatus.CANCELLED.value
+                ):
+                    continue
+            elif row.status == FollowUpStatus.CANCELLED.value:
+                continue
+            follow_up_views.append(
+                ReportFollowUpView(
+                    follow_up_id=str(row.id),
+                    follow_up_type=FollowUpType(row.follow_up_type),
+                    todo=row.todo,
+                    status=FollowUpStatus(row.status),
+                    responsible_role=row.responsible_role,
+                    dependency_material=row.dependency_material,
+                )
             )
-            for row in self.follow_ups.list_for_session(session.tenant_id, session.id)
-            if row.status != FollowUpStatus.CANCELLED.value
-        ]
         unprocessed = [
             UnprocessedInputView(
                 message_id=str(message.id),
@@ -405,9 +456,74 @@ class ReportService:
             ),
         )
 
+    def _risk_flags(self, tenant_id: uuid.UUID, evidences: list[Evidence]) -> tuple[str, ...]:
+        flags: set[str] = set()
+        message_ids = {
+            evidence.source_message_id
+            for evidence in evidences
+            if evidence.source_message_id is not None
+        }
+        for message_id in message_ids:
+            analysis = self.analyses.latest_for_message(tenant_id, message_id)
+            if analysis is None:
+                continue
+            for flag in (analysis.proposal_json or {}).get("risk_flags", []):
+                flags.add(str(flag))
+        return tuple(sorted(flags))
+
+    def _changed_fields(
+        self,
+        tenant_id: uuid.UUID,
+        requirement_id: uuid.UUID,
+        previous_no: int,
+        current_no: int,
+    ) -> tuple[ReportFieldChangeView, ...]:
+        before = {
+            row.field_code: row
+            for row in self.requirements.field_values(tenant_id, requirement_id, previous_no)
+        }
+        after = {
+            row.field_code: row
+            for row in self.requirements.field_values(tenant_id, requirement_id, current_no)
+        }
+        changes: list[ReportFieldChangeView] = []
+        for field_code in sorted(set(before) | set(after)):
+            old = before.get(field_code)
+            new = after.get(field_code)
+            old_signature = (
+                (old.normalized_value_json, old.unit_code, old.scope_json, old.constraint_type, old.field_status)
+                if old is not None
+                else None
+            )
+            new_signature = (
+                (new.normalized_value_json, new.unit_code, new.scope_json, new.constraint_type, new.field_status)
+                if new is not None
+                else None
+            )
+            if old_signature == new_signature:
+                continue
+            changes.append(
+                ReportFieldChangeView(
+                    field_code=field_code,
+                    before=old.normalized_value_json if old is not None else None,
+                    after=new.normalized_value_json if new is not None else None,
+                )
+            )
+        return tuple(changes)
+
     # -- read ----------------------------------------------------------------
     def get(self, principal: Principal, report_id: uuid.UUID) -> ReportDetail:
-        snapshot = self._load(principal, report_id)
+        return self._detail(self._load(principal, report_id))
+
+    def emergency_get(self, tenant_id: uuid.UUID, report_id: uuid.UUID) -> ReportDetail:
+        """Read-only detail for an approved emergency access (T159)."""
+        snapshot = self.reports.snapshot(tenant_id, report_id)
+        if snapshot is None:
+            raise ResourceNotFound("Report not found")
+        return self._detail(snapshot)
+
+    @staticmethod
+    def _detail(snapshot) -> ReportDetail:
         unresolved = snapshot.snapshot_json.get("unresolved", {})
         summary = report_summary(
             snapshot,
@@ -416,8 +532,29 @@ class ReportService:
         )
         return ReportDetail(**summary.model_dump(), snapshot=snapshot.snapshot_json)
 
-    def markdown(self, principal: Principal, report_id: uuid.UUID) -> ReportMarkdownResponse:
+    def markdown(
+        self,
+        principal: Principal,
+        report_id: uuid.UUID,
+        *,
+        request_id: str | None = None,
+        source_ip: str | None = None,
+    ) -> ReportMarkdownResponse:
         snapshot = self._load(principal, report_id)
+        self.audit.record(
+            tenant_id=principal.tenant_id,
+            actor_user_id=principal.user_id,
+            action="report.exported",
+            resource_type="REPORT",
+            resource_id=snapshot.id,
+            request_id=request_id,
+            source_ip=source_ip,
+            after={
+                "report_type": snapshot.report_type,
+                "report_version": snapshot.report_version,
+                "content_hash": snapshot.content_hash,
+            },
+        )
         return ReportMarkdownResponse(
             report_id=str(snapshot.id),
             report_version=snapshot.report_version,

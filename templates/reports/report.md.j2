@@ -37,6 +37,23 @@
 - 维度：{{ item.dimension_code.value }}
 - 约束类型：{{ item.constraint_type }}
 - 版本：V{{ item.version_no }}
+{% if item.change_type == "CREATED" %}
+- 变更：新建（自上次同类型报告）
+{% elif item.previous_version_no %}
+- 变更：V{{ item.previous_version_no }} → V{{ item.version_no }}
+{% endif %}
+{% if item.changed_fields %}
+- 变更字段：
+{% for change in item.changed_fields %}
+  - `{{ change.field_code }}`：{{ change.before }} → {{ change.after }}
+{% endfor %}
+{% endif %}
+{% if item.scope %}
+- 适用范围：{% for key, value in item.scope.items() %}{{ key }}={{ value }}{% if not loop.last %}，{% endif %}{% endfor %}
+{% endif %}
+{% if item.risk_flags %}
+- 风险标记：{{ item.risk_flags | join("、") }}
+{% endif %}
 {% if item.priority %}
 - 优先级：{{ item.priority }}（{{ priority_labels[item.priority_status.value] if item.priority_status else "未标注" }}）{% if item.priority_status and item.priority_status.value == "AI_SUGGESTED" %} — **AI 建议，未经确认**{% endif %}
 {% endif %}

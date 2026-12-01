@@ -8,6 +8,7 @@ from roster_agent.infrastructure.db.models.analysis import (
 )
 from roster_agent.infrastructure.db.models.audit import AuditEvent, DeletionRequest
 from roster_agent.infrastructure.db.models.conflict import Conflict, ConflictRequirement
+from roster_agent.infrastructure.db.models.emergency import EmergencyAccessRequest
 from roster_agent.infrastructure.db.models.evidence import Evidence, FollowUp
 from roster_agent.infrastructure.db.models.job import (
     LlmCall,
@@ -48,6 +49,7 @@ __all__ = [
     "Conflict",
     "ConflictRequirement",
     "DeletionRequest",
+    "EmergencyAccessRequest",
     "Evidence",
     "ExtractedField",
     "FollowUp",

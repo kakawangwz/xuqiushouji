@@ -43,6 +43,12 @@ ALLOWED_EVENT_TYPES: frozenset[str] = frozenset(
 
 _FORBIDDEN_PAYLOAD_KEYS = {"content", "content_redacted", "prompt", "token", "authorization"}
 
+#: ``agent.message.completed`` is the one event that carries the assistant reply
+#: text (contracts/sse-events.md §2).  User message bodies never appear here.
+_ALLOWED_PAYLOAD_KEYS: dict[str, frozenset[str]] = {
+    "agent.message.completed": frozenset({"content"}),
+}
+
 
 class EventService:
     def __init__(
@@ -61,7 +67,7 @@ class EventService:
     def emit(self, session: Session, event_type: str, payload: dict[str, Any] | None = None) -> int:
         if event_type not in ALLOWED_EVENT_TYPES:
             raise ValueError(f"Unknown event type {event_type}")
-        safe_payload = self._safe(payload or {})
+        safe_payload = self._safe(event_type, payload or {})
         seq = self.sessions.allocate_event_seq(session)
         self.events.append(
             SessionEvent(
@@ -91,5 +97,10 @@ class EventService:
         return self.events.latest_seq(tenant_id, session_id)
 
     @staticmethod
-    def _safe(payload: dict[str, Any]) -> dict[str, Any]:
-        return {key: value for key, value in payload.items() if key.lower() not in _FORBIDDEN_PAYLOAD_KEYS}
+    def _safe(event_type: str, payload: dict[str, Any]) -> dict[str, Any]:
+        allowed = _ALLOWED_PAYLOAD_KEYS.get(event_type, frozenset())
+        return {
+            key: value
+            for key, value in payload.items()
+            if key.lower() not in _FORBIDDEN_PAYLOAD_KEYS or key.lower() in allowed
+        }

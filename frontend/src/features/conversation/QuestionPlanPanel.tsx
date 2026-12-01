@@ -23,11 +23,11 @@ export function QuestionPlanPanel({ sessionId }: { sessionId: string }) {
     queryFn: () => api.getQuestionPlan(sessionId),
   });
   const mutation = useMutation({
-    mutationFn: (input: { action: string; questionId: string }) =>
+    mutationFn: (input: { action: string; questionIds: string[] }) =>
       api.patchQuestionPlan(sessionId, {
         expected_question_plan_revision: planQuery.data?.plan_revision ?? 0,
         action: input.action,
-        question_ids: [input.questionId],
+        question_ids: input.questionIds,
         reason: "用户在问题计划中操作",
       }),
     onSuccess: () => {
@@ -40,6 +40,18 @@ export function QuestionPlanPanel({ sessionId }: { sessionId: string }) {
   if (!planQuery.data) return <Typography.Text type="secondary">无问题计划</Typography.Text>;
 
   const plan = planQuery.data;
+  const move = (questionId: string, delta: number) => {
+    const ids = plan.nodes.map((node) => node.question_id);
+    const index = ids.indexOf(questionId);
+    const target = index + delta;
+    if (index < 0 || target < 0 || target >= ids.length) return;
+    const current = ids[index];
+    const other = ids[target];
+    if (current === undefined || other === undefined) return;
+    ids[index] = other;
+    ids[target] = current;
+    mutation.mutate({ action: "REORDER", questionIds: ids });
+  };
   return (
     <Card size="small" title="动态问题计划（每轮只问一个主要问题）">
       <Typography.Paragraph>
@@ -66,23 +78,37 @@ export function QuestionPlanPanel({ sessionId }: { sessionId: string }) {
                 <Button
                   size="small"
                   disabled={["DEFERRED", "SKIPPED", "ENOUGH_INFO", "NOT_APPLICABLE"].includes(node.status)}
-                  onClick={() => mutation.mutate({ action: "DEFER", questionId: node.question_id })}
+                  onClick={() => mutation.mutate({ action: "DEFER", questionIds: [node.question_id] })}
                 >
                   延后
                 </Button>
                 <Button
                   size="small"
                   disabled={["DEFERRED", "SKIPPED", "ENOUGH_INFO", "NOT_APPLICABLE"].includes(node.status)}
-                  onClick={() => mutation.mutate({ action: "SKIP", questionId: node.question_id })}
+                  onClick={() => mutation.mutate({ action: "SKIP", questionIds: [node.question_id] })}
                 >
                   跳过
                 </Button>
                 <Button
                   size="small"
                   disabled={!["DEFERRED", "SKIPPED"].includes(node.status)}
-                  onClick={() => mutation.mutate({ action: "REOPEN", questionId: node.question_id })}
+                  onClick={() => mutation.mutate({ action: "REOPEN", questionIds: [node.question_id] })}
                 >
                   重新打开
+                </Button>
+                <Button
+                  size="small"
+                  disabled={plan.nodes[0]?.question_id === node.question_id}
+                  onClick={() => move(node.question_id, -1)}
+                >
+                  上移
+                </Button>
+                <Button
+                  size="small"
+                  disabled={plan.nodes[plan.nodes.length - 1]?.question_id === node.question_id}
+                  onClick={() => move(node.question_id, 1)}
+                >
+                  下移
                 </Button>
               </Space>
             </div>

@@ -89,3 +89,21 @@ infrastructure/              SQLAlchemy models/repositories, auth, DLP, audit,
 - `metrics.py`：API、LLM、业务事件计数器（可接 OTLP）。
 - `audit_events`：登录、会话控制、消息接收/失败、纠正、确认、撤回、制度核验、
   冲突解决、报告生成、删除请求/审批/驳回/执行。
+
+## 7. 验证与运维（2026-12-01）
+
+- 最终门禁：`pytest` 194 passed；`ruff`/`pyright` 0；冻结评测意图 1.000、关键字段 F1 1.000；
+  DLP 10、冲突 21、安全矩阵（租户/角色/Prompt Injection/日志白名单）通过；
+  前端 typecheck/lint/unit/build 通过。
+- 韧性：`tests/integration/test_worker_kill.py` 真实子进程 kill（事务回滚、租约存活、
+  `fencing_token` 递增、旧 token 拒绝、消息恰好一次）；`tests/contract/test_sse_events.py`
+  验证 `Last-Event-ID` 只补拉游标之后的事件。
+- 运维：备份/恢复与 RPO/RTO 见 [runbooks/backup_restore.md](runbooks/backup_restore.md)；
+  API 使用见 [api.md](api.md)。
+- 管理员紧急访问（T159）：`emergency_access_requests`（迁移 0003，RLS）、申请/审批/执行
+  端点、15 分钟单次只读与 `admin.emergency_access` 审计。
+- Phase 11/12/13：CHANGE 报告前后版本/字段并仅重复变化的冲突/待跟进项、
+  会话场景/范围变更重算、院区/科室/病区与标签范围授权、外部确认待跟进、
+  报告范围/风险渲染、Markdown 导出 `report.exported` 审计、报告 P95 测试。
+- 已知缺口：真实模型验收样本（T171）与容量/真实模型延迟评审（T175）等待院方输入；
+  跨租户无成员关系的紧急访问不在 MVP。

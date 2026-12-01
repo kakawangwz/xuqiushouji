@@ -27,6 +27,15 @@ ALLOWED_ATTRIBUTES: frozenset[str] = frozenset(
         "error_code",
         "attempt",
         "event_type",
+        "http_method",
+        "http_path",
+        "http_status",
+        "duration_ms",
+        "event_seq",
+        "provider",
+        "model",
+        "lease_event",
+        "db_operation",
     }
 )
 

@@ -34,6 +34,7 @@ from roster_agent.application.services.session_lease import LeaseHandle, Session
 from roster_agent.domain.catalog import CRITICAL_FIELD_CODES
 from roster_agent.domain.enums import (
     AnalysisStatus,
+    Intent,
     MessageProcessingStatus,
     QuestionPlanAction,
     SenderType,
@@ -207,8 +208,23 @@ class AgentOrchestrator:
                 ]
                 if not rows:
                     continue
+                target = None
+                if command.intent is Intent.MODIFY_REQUIREMENT:
+                    # Quickstart V2 / technical solution 13.2: a modification
+                    # appends a version to the (unique) target requirement when
+                    # one can be resolved; otherwise it becomes a new candidate.
+                    target = self.requirements.resolve_capture_target(
+                        session,
+                        dimension=command.dimension,
+                        display_nos=command.target_display_nos,
+                        fields=rows,
+                    )
                 requirement = self.requirements.capture_dimension(
-                    session=session, message=message, analysis=analysis, fields=rows
+                    session=session,
+                    message=message,
+                    analysis=analysis,
+                    fields=rows,
+                    target=target,
                 )
                 changed.add(requirement.id)
                 self.question_plans.update_coverage(
@@ -237,10 +253,15 @@ class AgentOrchestrator:
 
         if changed:
             self.conflicts.detect_for_session(session, changed_requirement_ids=changed)
+            external_confirmation = "EXTERNAL_CONFIRMATION_REQUIRED" in pipeline.proposal.risk_flags
             for requirement_id in changed:
                 requirement = self.requirements.load_for_worker(tenant_id, requirement_id)
                 if requirement is not None:
                     self.follow_ups.ensure_authority_follow_up(session, requirement)
+                    if external_confirmation:
+                        self.follow_ups.ensure_external_confirmation(
+                            session, requirement, role=None
+                        )
 
         self.events.emit(
             session,

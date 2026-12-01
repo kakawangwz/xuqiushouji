@@ -6,6 +6,7 @@ import pytest
 
 from roster_agent.application.dto.analysis_proposal import AnalysisProposal
 from roster_agent.application.services.analysis_pipeline import CommandKind, run_pipeline
+from roster_agent.domain.enums import Intent
 from roster_agent.domain.errors import DomainError
 from roster_agent.infrastructure.llm.providers.mock import build_proposal
 
@@ -105,6 +106,31 @@ def test_multiple_intents_are_preserved() -> None:
     proposal = AnalysisProposal.model_validate(build_proposal(message))
     intents = set(proposal.all_intents())
     assert {"PAUSE_LISTEN", "MODIFY_REQUIREMENT", "DEFER"} <= intents
+
+
+def test_modify_references_are_attached_to_capture_commands() -> None:
+    message = "普通病区夜班从 2 个改成 3 个。"
+    payload = build_proposal(message)
+    payload["requirement_references"] = [
+        {"display_no": "REQ-007", "reference_reason": "用户在修改既有夜班人数"}
+    ]
+    pipeline = run_pipeline(payload, message_text=message)
+    captures = [command for command in pipeline.commands if command.kind is CommandKind.CAPTURE_FIELDS]
+    assert captures
+    assert all(command.intent is Intent.MODIFY_REQUIREMENT for command in captures)
+    assert all(command.target_display_nos == ("REQ-007",) for command in captures)
+
+
+def test_add_requirement_never_targets_an_existing_reference() -> None:
+    message = "普通病区夜班至少 2 个护士。"
+    payload = build_proposal(message)
+    payload["requirement_references"] = [
+        {"display_no": "REQ-007", "reference_reason": "仅作为上下文引用"}
+    ]
+    pipeline = run_pipeline(payload, message_text=message)
+    captures = [command for command in pipeline.commands if command.kind is CommandKind.CAPTURE_FIELDS]
+    assert captures
+    assert all(command.target_display_nos == () for command in captures)
 
 
 def test_low_confidence_field_is_to_clarify() -> None:

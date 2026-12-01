@@ -53,3 +53,22 @@ def record_llm(provider: str, status: str, latency_ms: float, input_tokens: int 
 
 def record_business(**labels: str) -> None:
     _METRICS.increment("business_events_total", 1, **labels)
+
+
+def record_lease(event: str) -> None:
+    _METRICS.increment("lease_events_total", 1, event=event)
+
+
+def record_worker(queue: str, status: str) -> None:
+    _METRICS.increment("worker_tasks_total", 1, queue=queue, status=status)
+
+
+def record_sse(event: str, count: int = 0) -> None:
+    _METRICS.increment("sse_events_total", 1, event=event)
+    if count:
+        _METRICS.increment("sse_replayed_events_total", count, event=event)
+
+
+def record_db(operation: str, duration_ms: float) -> None:
+    _METRICS.increment("db_operations_total", 1, operation=operation)
+    _METRICS.increment("db_duration_ms_total", duration_ms, operation=operation)

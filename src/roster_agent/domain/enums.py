@@ -214,6 +214,19 @@ class DeletionResourceType(StrEnum):
     SESSION_CONTENT = "SESSION_CONTENT"
 
 
+class EmergencyAccessStatus(StrEnum):
+    PENDING_APPROVAL = "PENDING_APPROVAL"
+    APPROVED = "APPROVED"
+    REJECTED = "REJECTED"
+    EXPIRED = "EXPIRED"
+
+
+class EmergencyAccessResourceType(StrEnum):
+    SESSION = "SESSION"
+    REQUIREMENT = "REQUIREMENT"
+    REPORT = "REPORT"
+
+
 class ReportSnapshotStatus(StrEnum):
     READY = "READY"
     REVOKED = "REVOKED"

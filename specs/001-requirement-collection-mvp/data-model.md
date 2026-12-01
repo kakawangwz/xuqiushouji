@@ -137,6 +137,7 @@ erDiagram
 | `report_snapshots` | 不可变报告快照 | `id`、`tenant_id`、`session_id`、`report_type`、`report_version`、`snapshot_revision`、`snapshot_json`、`snapshot_hash`、`content_md`、`content_hash`、`status`、`generated_by` | `(session_id, report_type, report_version)` 唯一；快照/内容只追加 |
 | `audit_events` | 追加式审计 | `id`、`tenant_id`、`actor_user_id`、`action`、`resource_type`、`resource_id`、`request_id`、`result_status`、`source_ip`、`before_json_redacted`、`after_json_redacted` | 只追加；before/after 先脱敏；`source_ip` 是否记录按医院策略 |
 | `deletion_requests` | 受控删除请求与执行记录 | `id`、`tenant_id`、`requested_by`、`resource_type`、`resource_ids_json`、`reason`、`legal_basis`、`retention_policy_version`、`status`、`approval_note`、`approved_by`、`approved_at`、`rejection_reason`、`rejected_by`、`rejected_at`、`executed_by`、`executed_at`、`result_json`、`idempotency_key`、`created_at`、`updated_at` | `(tenant_id, id)` 唯一；`(tenant_id, requested_by, idempotency_key)` 唯一；状态只按 §5.6 转换；`approved_by <> requested_by`、`executed_by <> requested_by`；仅允许内容类删除，证据/确认/审计不物理删除 |
+| `emergency_access_requests` | 管理员紧急访问申请、审批与单次执行 | `id`、`tenant_id`、`resource_type`、`resource_id`、`reason`、`requested_by`、`approved_by`、`status`、`decision_note`、`decided_at`、`granted_at`、`expires_at`、`executed_by`、`executed_at`、`idempotency_key`、`created_at`、`updated_at` | `(tenant_id, id)` 唯一；`(tenant_id, requested_by, idempotency_key)` 唯一；`status`：`PENDING_APPROVAL`→`APPROVED`/`REJECTED`，`APPROVED`→`EXPIRED`（执行或到期）；`approved_by <> requested_by`；批准后 15 分钟、单次只读；tenant-owned + RLS |
 | `llm_calls` | 模型调用运营元数据 | `id`、`tenant_id`、`message_id`、`analysis_id`、`provider`、`model`、`prompt_version`、`prompt_hash`、`schema_version`、`input_tokens`、`output_tokens`、`latency_ms`、`status`、`error_code` | 不记录完整原文/密钥 |
 
 ---
@@ -169,6 +170,8 @@ erDiagram
 | `audit_events.result_status` | `SUCCESS`、`FAILURE`、`DENIED` | 审计结果 |
 | `deletion_request.status` | `PENDING_APPROVAL`、`APPROVED`、`REJECTED`、`EXECUTING`、`SUCCEEDED`、`FAILED` | 受控删除状态机；终态为 `REJECTED`/`SUCCEEDED`/`FAILED` |
 | `deletion_request.resource_type` | `MESSAGE_CONTENT`、`REPORT_CONTENT`、`SESSION_CONTENT` | 只允许删除/脱敏内容；证据、确认、审计、撤回需求不可删除 |
+| `emergency_access_requests.status` | `PENDING_APPROVAL`、`APPROVED`、`REJECTED`、`EXPIRED` | 管理员紧急访问：另一名平台管理员审批，批准后 15 分钟单次执行 |
+| `emergency_access_requests.resource_type` | `SESSION`、`REQUIREMENT`、`REPORT` | 紧急访问的业务资源类型 |
 | `report_snapshot.status` | `READY`、`REVOKED` | 快照状态 |
 | `actor_type` | `USER`、`AGENT`、`SYSTEM` | 状态历史操作者 |
 | `role_code` | `BUSINESS_USER`、`UNIT_MANAGER`、`POLICY_VERIFIER`、`PROJECT_EDITOR`、`TENANT_ADMIN`、`PLATFORM_ADMIN` | 系统角色 |

@@ -111,6 +111,7 @@ class SessionService:
         source_ip: str | None = None,
     ) -> SessionCreatedResponse:
         self.authz.ensure_can_create_session(principal)
+        self.authz.ensure_can_write_scope(principal, scope)
         if idempotency_key:
             existing = self.sessions.by_idempotency(principal.tenant_id, principal.user_id, idempotency_key)
             if existing is not None:
@@ -196,6 +197,21 @@ class SessionService:
         latest = self.reports.latest_snapshot(session.tenant_id, session.id)
         return session_detail(session, latest_report_version=latest.report_version if latest else None)
 
+    def emergency_detail(self, tenant_id: uuid.UUID, session_id: uuid.UUID) -> dict[str, Any]:
+        """Read-only snapshot for an approved emergency access (T159)."""
+        session = self.sessions.get(tenant_id, session_id)
+        if session is None:
+            raise ResourceNotFound("Session not found")
+        messages = self.messages.list_for_session(tenant_id, session.id, limit=100)[0]
+        latest = self.reports.latest_snapshot(tenant_id, session.id)
+        detail = session_detail(
+            session, latest_report_version=latest.report_version if latest else None
+        )
+        return {
+            "session": detail.model_dump(mode="json"),
+            "messages": [message_dto(message).model_dump(mode="json") for message in messages],
+        }
+
     def _load_authorized(self, principal: Principal, session_id: uuid.UUID) -> Session:
         session = self.sessions.get(principal.tenant_id, session_id)
         if session is None:
@@ -236,6 +252,56 @@ class SessionService:
                 before=before,
                 after={"title": session.title},
             )
+
+        scope_changed = False
+        if request.scope is not None:
+            new_scope = request.scope.model_dump(exclude_none=True)
+            self.authz.ensure_can_write_scope(principal, new_scope)
+            if new_scope != (session.scope_json or {}):
+                before_scope = dict(session.scope_json or {})
+                session.scope_json = new_scope
+                scope_changed = True
+                self.audit.record(
+                    tenant_id=principal.tenant_id,
+                    actor_user_id=principal.user_id,
+                    action="session.scope_changed",
+                    resource_type="SESSION",
+                    resource_id=session.id,
+                    request_id=request_id,
+                    source_ip=source_ip,
+                    before={"scope": before_scope},
+                    after={"scope": new_scope},
+                )
+
+        new_scenario = request.scenario_type
+        scenario_changed = new_scenario is not None and new_scenario.value != session.scenario_type
+        changed_nodes: list[str] = []
+        if scenario_changed and new_scenario is not None:
+            old_scenario = session.scenario_type
+            session.scenario_type = new_scenario.value
+            changed_nodes = self.apply_scope_change(session, scenario_type=new_scenario)
+            self.audit.record(
+                tenant_id=principal.tenant_id,
+                actor_user_id=principal.user_id,
+                action="session.scenario_changed",
+                resource_type="SESSION",
+                resource_id=session.id,
+                request_id=request_id,
+                source_ip=source_ip,
+                before={"scenario_type": old_scenario},
+                after={
+                    "scenario_type": session.scenario_type,
+                    "changed_question_ids": changed_nodes[:50],
+                },
+            )
+        elif scope_changed:
+            # FR-026: a scope change must also re-evaluate the question plan.
+            changed_nodes = self.apply_scope_change(
+                session, scenario_type=ScenarioType(session.scenario_type)
+            )
+        if (scope_changed or scenario_changed) and not changed_nodes:
+            self.sessions.touch(session)
+            self.sessions.bump_revision(session)
         return self.detail(principal, session_id)
 
     # -- controls ------------------------------------------------------------
@@ -316,6 +382,10 @@ class SessionService:
                     raise SessionClosed("Reopening a closed session requires an authorised role")
                 return SessionEvent.REOPEN
             raise SessionClosed("Session is closed")
+        if current is SessionStatus.LISTENING and command is SessionControlCommand.RESUME:
+            # The state machine leaves LISTENING through STOP_LISTENING; RESUME
+            # is only valid from PAUSED.  Both are exposed as the same control.
+            return SessionEvent.STOP_LISTENING
         return {
             SessionControlCommand.LISTEN: SessionEvent.START_LISTENING,
             SessionControlCommand.PAUSE: SessionEvent.PAUSE,
