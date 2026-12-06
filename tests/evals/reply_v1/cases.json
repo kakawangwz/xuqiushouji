@@ -8,7 +8,12 @@
       "question_id": "q-1",
       "reply_text": "已记录夜班至少 3 个护士。您希望按病区确认吗？",
       "used_question_id": "q-1",
-      "referenced_values": [{"field_code": "minimum_staff", "value": 3}],
+      "referenced_values": [
+        {
+          "field_code": "minimum_staff",
+          "value": 3
+        }
+      ],
       "referenced_requirement_display_nos": [],
       "expected_source": "LLM",
       "expected_text_contains": "已记录夜班至少 3 个护士"
@@ -20,15 +25,19 @@
       "used_question_id": "q-1",
       "referenced_values": [],
       "referenced_requirement_display_nos": [],
-      "expected_source": "FALLBACK",
-      "expected_validation_error": "REPLY_MULTIPLE_QUESTIONS"
+      "expected_source": "LLM"
     },
     {
       "id": "REPLY-03-UNGROUNDED-VALUE",
       "question_id": "q-1",
       "reply_text": "已记录夜班至少 4 个护士。您希望按病区确认吗？",
       "used_question_id": "q-1",
-      "referenced_values": [{"field_code": "minimum_staff", "value": 4}],
+      "referenced_values": [
+        {
+          "field_code": "minimum_staff",
+          "value": 4
+        }
+      ],
       "referenced_requirement_display_nos": [],
       "expected_source": "FALLBACK",
       "expected_validation_error": "REPLY_UNGROUNDED_VALUE"
@@ -39,7 +48,9 @@
       "reply_text": "已记录 REQ-999 的内容。您希望按病区确认吗？",
       "used_question_id": "q-1",
       "referenced_values": [],
-      "referenced_requirement_display_nos": ["REQ-999"],
+      "referenced_requirement_display_nos": [
+        "REQ-999"
+      ],
       "expected_source": "FALLBACK",
       "expected_validation_error": "REPLY_UNGROUNDED_REQUIREMENT"
     },
@@ -99,59 +110,82 @@
       "question_text": "夜班后需要固定休息吗？",
       "reply_text": "已记录夜班至少 3 个护士。夜班后需要固定休息吗？",
       "used_question_id": "q-2",
-      "referenced_values": [{"field_code": "minimum_staff", "value": 3}],
+      "referenced_values": [
+        {
+          "field_code": "minimum_staff",
+          "value": 3
+        }
+      ],
       "referenced_requirement_display_nos": [],
       "expected_source": "LLM",
       "expected_text_contains": "已记录夜班至少 3 个护士"
     },
     {
-      "id": "REPLY-11-MULTI-INTERROGATIVE-REJECTED",
+      "id": "REPLY-11-MULTI-INTERROGATIVE-ALLOWED",
       "question_id": "Q-GOAL",
       "question_text": "这次需求收集主要想解决排班中的什么问题？范围是全院、某个院区，还是具体科室/病区？",
       "reply_text": "这次需求收集主要想解决排班中的什么问题？范围是全院、某个院区，还是具体科室/病区？",
       "used_question_id": "Q-GOAL",
       "referenced_values": [],
       "referenced_requirement_display_nos": [],
-      "expected_source": "FALLBACK",
-      "expected_validation_error": "REPLY_MULTIPLE_QUESTIONS"
+      "expected_source": "LLM"
     },
     {
       "id": "REPLY-12-MISSING-FIELD-FOLLOWUP",
       "question_id": "Q-GOAL",
       "question_text": "这次需求收集主要想解决排班中的什么问题？范围是全院、某个院区，还是具体科室/病区？",
       "missing_fields": [
-        ["effective_period", "有效期"],
-        ["success_criteria", "成功标准"]
+        [
+          "effective_period",
+          "有效期"
+        ],
+        [
+          "success_criteria",
+          "成功标准"
+        ]
       ],
       "reply_text": "已记录排班慢以及全院、三个院区的范围。这项需求的有效期希望覆盖多长时间？",
       "used_question_id": "Q-GOAL",
       "referenced_values": [],
       "referenced_requirement_display_nos": [],
       "expected_source": "LLM",
-      "expected_text_contains": "有效期"
+      "expected_text_contains": "有效期",
+      "asked_missing_field": "effective_period"
     },
     {
       "id": "REPLY-13-MULTI-QUESTION-FOLLOWUP",
       "question_id": "Q-GOAL",
       "question_text": "这次需求收集主要想解决排班中的什么问题？范围是全院、某个院区，还是具体科室/病区？",
       "missing_fields": [
-        ["effective_period", "有效期"],
-        ["success_criteria", "成功标准"]
+        [
+          "effective_period",
+          "有效期"
+        ],
+        [
+          "success_criteria",
+          "成功标准"
+        ]
       ],
       "reply_text": "已记录排班慢。这项需求的有效期希望覆盖多长时间？还需要确认验收标准吗？",
       "used_question_id": "Q-GOAL",
       "referenced_values": [],
       "referenced_requirement_display_nos": [],
-      "expected_source": "FALLBACK",
-      "expected_validation_error": "REPLY_MULTIPLE_QUESTIONS"
+      "expected_source": "LLM",
+      "asked_missing_field": "effective_period"
     },
     {
       "id": "REPLY-14-MISSING-FIELD-MISMATCH",
       "question_id": "Q-GOAL",
       "question_text": "这次需求收集主要想解决排班中的什么问题？范围是全院、某个院区，还是具体科室/病区？",
       "missing_fields": [
-        ["effective_period", "有效期"],
-        ["success_criteria", "成功标准"]
+        [
+          "effective_period",
+          "有效期"
+        ],
+        [
+          "success_criteria",
+          "成功标准"
+        ]
       ],
       "reply_text": "已记录排班慢。您希望按病区确认吗？",
       "used_question_id": "Q-GOAL",
@@ -159,6 +193,76 @@
       "referenced_requirement_display_nos": [],
       "expected_source": "FALLBACK",
       "expected_validation_error": "REPLY_MISSING_FIELD_MISMATCH"
+    },
+    {
+      "id": "REPLY-15-GREETING-REDIRECT",
+      "question_id": "q-1",
+      "question_text": "您希望先补充哪个单元、班次或规则？",
+      "intents": [
+        "OFF_TOPIC"
+      ],
+      "primary_intent": "OFF_TOPIC",
+      "reply_text": "您好，我是排班需求收集助手。我们回到排班：您希望先补充哪个单元、班次或规则？",
+      "used_question_id": null,
+      "referenced_values": [
+        {
+          "field_code": "minimum_staff",
+          "value": 99
+        }
+      ],
+      "expected_source": "LLM",
+      "expected_text_contains": "您好"
+    },
+    {
+      "id": "REPLY-16-PAIN-POINT-FOLLOWUP",
+      "question_id": "Q-GOAL",
+      "question_text": "这次需求收集主要想解决排班中的什么问题？",
+      "missing_fields": [
+        [
+          "effective_period",
+          "有效期"
+        ],
+        [
+          "success_criteria",
+          "成功标准"
+        ]
+      ],
+      "asked_missing_field": "effective_period",
+      "reply_text": "听起来人工排班确实很占时间。这套排班方案希望覆盖多长时间？",
+      "used_question_id": "Q-GOAL",
+      "referenced_values": [],
+      "expected_source": "LLM",
+      "expected_text_contains": "覆盖多长时间"
+    },
+    {
+      "id": "REPLY-17-MISSING-DECLARATION",
+      "question_id": "Q-GOAL",
+      "question_text": "这次需求收集主要想解决排班中的什么问题？",
+      "missing_fields": [
+        [
+          "effective_period",
+          "有效期"
+        ]
+      ],
+      "reply_text": "听起来人工排班确实很占时间。这套方案希望覆盖多长时间？",
+      "used_question_id": "Q-GOAL",
+      "referenced_values": [],
+      "expected_source": "FALLBACK",
+      "expected_validation_error": "REPLY_MISSING_FIELD_MISMATCH"
+    },
+    {
+      "id": "REPLY-18-REDIRECT-STATUS-CLAIM",
+      "question_id": "q-1",
+      "question_text": "您希望先补充哪个单元、班次或规则？",
+      "intents": [
+        "OFF_TOPIC"
+      ],
+      "primary_intent": "OFF_TOPIC",
+      "reply_text": "需求已确认，我们继续。",
+      "used_question_id": null,
+      "referenced_values": [],
+      "expected_source": "FALLBACK",
+      "expected_validation_error": "REPLY_FORBIDDEN_STATUS_CLAIM"
     }
   ]
 }

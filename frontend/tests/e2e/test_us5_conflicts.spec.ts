@@ -1,8 +1,7 @@
 import { expect, test } from "@playwright/test";
+import { gotoApp } from "./auth";
 
 // US5: resolve a seeded conflict; requirements return to TO_CONFIRM, not CONFIRMED.
-const USERNAME = process.env.E2E_USERNAME ?? "wang.nurse";
-const PASSWORD = process.env.E2E_PASSWORD ?? "Pilot-Ward-2026!";
 const SESSION_ID = process.env.E2E_CONFLICT_SESSION_ID;
 
 test.describe("US5 conflict resolution", () => {
@@ -12,11 +11,7 @@ test.describe("US5 conflict resolution", () => {
   );
 
   test("resolve a high-impact conflict", async ({ page }) => {
-    await page.goto("/login");
-    await page.getByLabel("账号").fill(USERNAME);
-    await page.getByLabel("密码").fill(PASSWORD);
-    await page.getByRole("button", { name: /登\s*录/ }).click();
-    await expect(page.getByText("我的需求收集会话")).toBeVisible();
+    await gotoApp(page);
 
     await page.goto(`/sessions/${SESSION_ID}`);
     await expect(page.getByLabel("需求清单")).toBeVisible();

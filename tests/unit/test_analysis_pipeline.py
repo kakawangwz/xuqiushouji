@@ -95,9 +95,10 @@ def test_confirm_intent_never_creates_a_confirmation() -> None:
     payload["primary_intent"] = "CONFIRM_REQUIREMENT"
     pipeline = run_pipeline(payload, message_text=MESSAGE)
     kinds = {command.kind for command in pipeline.commands}
-    assert CommandKind.SUGGEST_CONFIRMATION in kinds
-    # There is no "confirm" command kind at all: confirmation is API-only.
-    assert not any("CONFIRM" in kind.value and "SUGGEST" not in kind.value for kind in kinds)
+    assert CommandKind.REQUEST_CONFIRMATION in kinds
+    # The model may only request confirmation; the actual state change is
+    # performed by RequirementService after the user's explicit decision.
+    assert not any(kind.value == "CONFIRM" for kind in kinds)
 
 
 def test_multiple_intents_are_preserved() -> None:
@@ -105,7 +106,7 @@ def test_multiple_intents_are_preserved() -> None:
     message = "先别问了，我想想。另外普通病区夜班从 2 个改成 3 个，报表先放后面。"
     proposal = AnalysisProposal.model_validate(build_proposal(message))
     intents = set(proposal.all_intents())
-    assert {"PAUSE_LISTEN", "MODIFY_REQUIREMENT", "DEFER"} <= intents
+    assert {"LISTEN", "MODIFY_REQUIREMENT", "DEFER"} <= intents
 
 
 def test_modify_references_are_attached_to_capture_commands() -> None:

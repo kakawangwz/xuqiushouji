@@ -1,35 +1,24 @@
 import type { MessageDto } from "../../shared/api/types";
 
-type MessageRef = Pick<MessageDto, "message_id" | "sender_type">;
+export interface AnalysisSelection {
+  messageId: string | null;
+  latestUserMessageId: string | null;
+  isPinned: boolean;
+}
 
-/**
- * Resolve which message's analysis the right-hand panel should show.
- *
- * A non-null selectedMessageId pins a historical message, but only when that
- * message belongs to the current session's loaded message list. A stale id
- * from another session (or a filtered-out page) falls back to the latest user
- * message instead of requesting a cross-session analysis.
- */
-export function deriveAnalysisSelection({
-  selectedMessageId,
-  messages,
-}: {
-  selectedMessageId: string | null;
-  messages: MessageRef[];
-}) {
-  const selectedInSession =
-    selectedMessageId &&
-    messages.some(
-      (item) => item.message_id === selectedMessageId && item.sender_type === "USER",
-    )
-      ? selectedMessageId
-      : null;
+/** `selectedMessageId === null` means "follow the latest user message". */
+export function selectAnalysisMessage(
+  selectedMessageId: string | null,
+  messages: MessageDto[],
+): AnalysisSelection {
   const latestUserMessageId =
-    [...messages].reverse().find((item) => item.sender_type === "USER")?.message_id ?? null;
-
+    [...messages].reverse().find((message) => message.sender_type === "USER")?.message_id ?? null;
+  const messageId = selectedMessageId ?? latestUserMessageId;
   return {
-    selectedInSession,
+    messageId,
     latestUserMessageId,
-    analysisMessageId: selectedInSession ?? latestUserMessageId,
+    isPinned: Boolean(
+      selectedMessageId && selectedMessageId !== latestUserMessageId,
+    ),
   };
 }

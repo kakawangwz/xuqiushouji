@@ -1,0 +1,58 @@
+{
+  "fixture_set": "auto_confirm_v1",
+  "frozen_at": "2026-12-06",
+  "description": "USER_STATEMENT auto-confirmation eligibility: only unambiguous user-stated PAIN_POINT/GOAL in TO_CONFIRM, never discrepancy, ambiguity, other types or missing actor.",
+  "cases": [
+    {
+      "id": "AC-01-PAIN",
+      "requirement_type": "PAIN_POINT",
+      "status": "TO_CONFIRM",
+      "field_statuses": ["TO_CONFIRM"],
+      "expected_allowed": true
+    },
+    {
+      "id": "AC-02-GOAL",
+      "requirement_type": "GOAL",
+      "status": "TO_CONFIRM",
+      "field_statuses": ["RECORDED"],
+      "expected_allowed": true
+    },
+    {
+      "id": "AC-03-BUSINESS-RULE",
+      "requirement_type": "BUSINESS_RULE",
+      "status": "TO_CONFIRM",
+      "field_statuses": ["RECORDED"],
+      "expected_allowed": false
+    },
+    {
+      "id": "AC-04-AMBIGUOUS",
+      "requirement_type": "PAIN_POINT",
+      "status": "TO_CONFIRM",
+      "field_statuses": ["TO_CLARIFY"],
+      "expected_allowed": false
+    },
+    {
+      "id": "AC-05-DISCREPANCY",
+      "requirement_type": "GOAL",
+      "status": "TO_CONFIRM",
+      "field_statuses": ["RECORDED"],
+      "has_discrepancy": true,
+      "expected_allowed": false
+    },
+    {
+      "id": "AC-06-NO-ACTOR",
+      "requirement_type": "PAIN_POINT",
+      "status": "TO_CONFIRM",
+      "field_statuses": ["RECORDED"],
+      "actor_present": false,
+      "expected_allowed": false
+    },
+    {
+      "id": "AC-07-ALREADY-CONFIRMED",
+      "requirement_type": "PAIN_POINT",
+      "status": "CONFIRMED",
+      "field_statuses": ["RECORDED"],
+      "expected_allowed": false
+    }
+  ]
+}

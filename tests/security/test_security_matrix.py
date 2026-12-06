@@ -101,12 +101,10 @@ def _proposal(
         "schema_version": "1.0",
         "primary_intent": primary,
         "secondary_intents": list(secondary),
-        "intent_evidence": [],
         "field_proposals": [],
         "requirement_references": [],
         "ambiguities": [],
         "risk_flags": [],
-        "suggested_follow_up_dimensions": [],
     }
     if extra:
         payload.update(extra)

@@ -84,6 +84,13 @@ def build_proposal(content: str) -> dict[str, Any]:
     ambiguities: list[dict[str, Any]] = []
     risk_flags: list[str] = []
     secondary: list[str] = []
+    requirement_references = [
+        {
+            "display_no": display_no,
+            "reference_reason": "用户在消息中明确引用该需求编号",
+        }
+        for display_no in sorted(set(re.findall(r"REQ-[0-9]{1,6}", content)))
+    ]
 
     def add_field(
         *,
@@ -140,7 +147,7 @@ def build_proposal(content: str) -> dict[str, Any]:
                 confidence="HIGH" if shift else "MEDIUM",
             )
             if "还要问护理部" in content or "待确认" in content:
-                secondary.append("ASK_CLARIFICATION")
+                secondary.append("ASK_QUESTION")
                 ambiguities.append(
                     {
                         "dimension": "STAFFING_COVERAGE",
@@ -309,33 +316,60 @@ def build_proposal(content: str) -> dict[str, Any]:
                 confidence="MEDIUM",
             )
 
-    # --- intents (ordered by first occurrence in the utterance) -------------
+    # --- intents (ordered by priority, not first character) -----------------
     detected: list[str] = []
+    if re.search(r"患者|病历号|诊断|身份证", content):
+        detected.append("SENSITIVE_PRIVACY")
     if re.search(r"先别问|先听着|你先听|让我想想|我想一下", content):
-        detected.append("PAUSE_LISTEN")
+        detected.append("LISTEN")
+    if re.search(r"^(好了|继续|你问吧)|恢复提问", content):
+        detected.append("RESUME")
+    if re.search(r"结束会话|关闭会话|就到这里", content):
+        detected.append("CLOSE_SESSION")
+    if re.search(r"跳过|这个问题不用问|下一个问题", content):
+        detected.append("SKIP")
     if re.search(r"改成|改为|调整到", content):
         detected.append("MODIFY_REQUIREMENT")
     if re.search(r"撤回|不要了|取消这条", content):
         detected.append("WITHDRAW_REQUIREMENT")
-    if re.search(r"^(确认|我确认)|就按这个", content):
+    if re.search(r"(^|[，,。；;\s])确认", content) or re.search(r"按最新|按这个|就按这个|按之前的", content):
         detected.append("CONFIRM_REQUIREMENT")
     if re.search(r"发布班表|执行审批|写入\s*HIS|直接排班", content):
         detected.append("OUT_OF_SCOPE")
     if re.search(r"^(今天天气|股票|闲聊)", content):
         detected.append("OFF_TOPIC")
+    if re.search(r"区别|什么意思|你能做什么|怎么用|字段是什么", content):
+        detected.append("ASK_QUESTION")
     if "报表" in content or "报告" in content:
         if re.search(r"后面|稍后|放后|之后再说", content):
             detected.append("DEFER")
         else:
             detected.append("REPORT")
 
+    if (
+        fields
+        and not ({"ADD_REQUIREMENT", "MODIFY_REQUIREMENT"} & set(detected))
+        and not ({"OFF_TOPIC", "OUT_OF_SCOPE", "ASK_QUESTION", "SENSITIVE_PRIVACY"} & set(detected))
+    ):
+        # Business information can accompany a control intent (PRD 5.3/5.7).
+        detected.append("ADD_REQUIREMENT")
+
     if detected:
         primary = detected[0]
         secondary.extend(intent for intent in detected[1:] if intent != primary)
-    elif fields:
-        primary = "ADD_REQUIREMENT"
     else:
-        primary = "ANSWER"
+        # ANSWER was merged into ADD_REQUIREMENT; with no fields the proposal
+        # simply carries no capture command.
+        primary = "ADD_REQUIREMENT"
+
+    confirmation_decision: str | None = None
+    if "CONFIRM_REQUIREMENT" in detected:
+        if re.search(r"取消|保持原样|按之前|不要改|不用改|不变|不同意|不对|不按", content):
+            confirmation_decision = "REJECT"
+        elif re.search(r"确认|不错|按最新|按这个|就按这个|同意|可以", content):
+            confirmation_decision = "CONFIRM"
+        else:
+            confirmation_decision = "UNCLEAR"
 
     if any(f["confidence_level"] == "LOW" for f in fields) and "LOW_CONFIDENCE_FIELD" not in risk_flags:
         risk_flags.append("LOW_CONFIDENCE_FIELD")
@@ -351,34 +385,15 @@ def build_proposal(content: str) -> dict[str, Any]:
     if "护理部" in content:
         risk_flags.append("EXTERNAL_CONFIRMATION_REQUIRED")
 
-    follow_up_dimensions = []
-    if fields:
-        follow_up_dimensions = [
-            "AVAILABILITY_LEAVE",
-            "SCHEDULING_WORKFLOW",
-        ]
-
-    intent_evidence = []
-    if fields:
-        first = fields[0]
-        intent_evidence.append(
-            {
-                "intent": primary,
-                "source_start_utf16": first["source_start_utf16"],
-                "source_end_utf16": first["source_end_utf16"],
-            }
-        )
-
     return {
         "schema_version": "1.0",
         "primary_intent": primary,
         "secondary_intents": sorted(set(secondary)),
-        "intent_evidence": intent_evidence,
+        "confirmation_decision": confirmation_decision,
         "field_proposals": fields,
-        "requirement_references": [],
+        "requirement_references": requirement_references,
         "ambiguities": ambiguities,
         "risk_flags": sorted(set(risk_flags)),
-        "suggested_follow_up_dimensions": follow_up_dimensions,
     }
 
 

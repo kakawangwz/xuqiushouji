@@ -1,16 +1,11 @@
 import { expect, test } from "@playwright/test";
+import { gotoApp } from "./auth";
 import type { Page } from "@playwright/test";
 
 // T160: desktop layout at 1440/1024, empty state and error state.
-const USERNAME = process.env.E2E_USERNAME ?? "wang.nurse";
-const PASSWORD = process.env.E2E_PASSWORD ?? "Pilot-Ward-2026!";
 
-async function login(page: Page): Promise<void> {
-  await page.goto("/login");
-  await page.getByLabel("账号").fill(USERNAME);
-  await page.getByLabel("密码").fill(PASSWORD);
-  await page.getByRole("button", { name: /登\s*录/ }).click();
-  await expect(page.getByText("我的需求收集会话")).toBeVisible();
+async function enterHarness(page: Page): Promise<void> {
+  await gotoApp(page);
 }
 
 async function columnCount(page: Page): Promise<number> {
@@ -26,7 +21,7 @@ test.describe("desktop layout", () => {
     page,
   }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
-    await login(page);
+    await enterHarness(page);
 
     await page.getByRole("button", { name: "新建会话" }).click();
     await page.getByLabel("会话标题").fill("E2E 布局审计");
@@ -43,7 +38,7 @@ test.describe("desktop layout", () => {
   });
 
   test("unknown session shows the error state with a way back", async ({ page }) => {
-    await login(page);
+    await enterHarness(page);
     await page.goto(`/sessions/${crypto.randomUUID()}`);
     await expect(page.getByText("加载失败")).toBeVisible({ timeout: 15_000 });
     await expect(page.getByRole("button", { name: "返回会话列表" })).toBeVisible();

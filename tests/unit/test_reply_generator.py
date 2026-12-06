@@ -1,3 +1,5 @@
+from dataclasses import replace
+
 import pytest
 
 from roster_agent.application.dto.reply import (
@@ -28,7 +30,6 @@ class FakeProvider:
                 "reply_text": "已记录。",
                 "used_question_id": None,
                 "referenced_values": [],
-                "referenced_requirement_display_nos": [],
             },
             provider=self.name,
             model=self.model,
@@ -57,12 +58,22 @@ def test_generator_uses_reply_prompt_and_returns_metadata() -> None:
     result = generator.generate(_request())
 
     assert result.provider == "fake"
-    assert result.prompt_version == "v1.2.0"
+    assert result.prompt_version == "v1.5.0"
     assert result.prompt_hash
     assert result.input_tokens == 11
     assert provider.requests
     assert "<<<MESSAGE_START>>>" in provider.requests[0].user_content
     assert provider.requests[0].timeout_seconds == 10.0
+
+
+def test_generator_uses_redirect_prompt_for_redirect_mode() -> None:
+    provider = FakeProvider()
+    generator = LlmAssistantReplyGenerator(provider=provider, prompt_manager=PromptManager())
+
+    result = generator.generate(replace(_request(), reply_mode="REDIRECT"))
+
+    assert result.prompt_version == "v1.1.0"
+    assert "回复模式：REDIRECT" in provider.requests[0].user_content
 
 
 def test_generator_wraps_retryable_provider_error() -> None:
@@ -73,7 +84,7 @@ def test_generator_wraps_retryable_provider_error() -> None:
         generator.generate(_request())
     assert exc.value.retryable is True
     assert exc.value.attempt.status == "FAILED"
-    assert exc.value.attempt.prompt_version == "v1.2.0"
+    assert exc.value.attempt.prompt_version == "v1.5.0"
 
 
 def test_generator_does_not_retry_auth_errors() -> None:

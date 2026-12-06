@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from typing import Any, NoReturn
 
 from roster_agent.application.dto.reply import AssistantReplyRequest, ReplyValidationError
@@ -11,18 +12,18 @@ _REQUIRED_KEYS = {
     "reply_text",
     "used_question_id",
     "referenced_values",
-    "referenced_requirement_display_nos",
 }
-_ALLOWED_KEYS = _REQUIRED_KEYS
-_FORBIDDEN_STATUS_CLAIMS = ("已确认", "已核验", "已发布", "已撤回", "已执行")
+_ALLOWED_KEYS = _REQUIRED_KEYS | {"asked_missing_field"}
+_STATUS_CLAIM_ACTIONS: dict[str, tuple[str, ...]] = {
+    "已确认": ("CONFIRM", "AUTO_CONFIRM"),
+    "已撤回": ("WITHDRAW",),
+    "已关闭": ("CLOSE",),
+}
+_ALWAYS_FORBIDDEN_CLAIMS = ("已核验", "已发布", "已执行")
 
 
 def _fail(code: str, message: str) -> NoReturn:
     raise ReplyValidationError(message, code=code)
-
-
-def count_questions(text: str) -> int:
-    return text.count("？") + text.count("?")
 
 
 class AssistantReplyValidator:
@@ -47,27 +48,42 @@ class AssistantReplyValidator:
             _fail("REPLY_TOO_LONG", "Reply text exceeds 1000 characters")
         if "http://" in text or "https://" in text:
             _fail("REPLY_FORBIDDEN_URL", "Reply text must not contain URLs")
-        if count_questions(text) > 1:
-            _fail("REPLY_MULTIPLE_QUESTIONS", "Reply text contains more than one question")
 
         used_question_id = payload.get("used_question_id")
-        expected_question_id = request.generation.question_id
-        if expected_question_id is not None:
-            if used_question_id != expected_question_id:
+        question_kind = request.generation.question_kind
+        redirect = request.generation.reply_mode in {"REDIRECT", "ASK_QUESTION"}
+        if redirect:
+            # Redirect/explain may return null when it only uses the topic
+            # anchor; if it names a planned question, it must be the selected one.
+            if used_question_id is not None and (
+                request.generation.question_id is None or used_question_id != request.generation.question_id
+            ):
                 _fail(
                     "REPLY_QUESTION_MISMATCH",
-                    "used_question_id must match the selected main question",
+                    "used_question_id must be null or match the selected main question",
                 )
-        elif used_question_id is not None:
-            _fail("REPLY_QUESTION_MISMATCH", "used_question_id must be null when no question is planned")
+        else:
+            expected_question_id = (
+                None if question_kind in {"DISCREPANCY", "NONE"} else request.generation.question_id
+            )
+            if expected_question_id is not None:
+                if used_question_id != expected_question_id:
+                    _fail(
+                        "REPLY_QUESTION_MISMATCH",
+                        "used_question_id must match the selected main question",
+                    )
+            elif used_question_id is not None:
+                _fail(
+                    "REPLY_QUESTION_MISMATCH",
+                    "used_question_id must be null for this question kind",
+                )
 
-        if request.generation.missing_fields:
-            first = request.generation.missing_fields[0]
-            marker = first.label_zh or first.field_code
-            if marker not in text and first.field_code not in text:
+        if not redirect and question_kind == "PLANNED" and request.generation.missing_fields:
+            expected_field = request.generation.missing_fields[0].field_code
+            if payload.get("asked_missing_field") != expected_field:
                 _fail(
                     "REPLY_MISSING_FIELD_MISMATCH",
-                    "Reply must ask the first missing field",
+                    "asked_missing_field must match the first missing field",
                 )
 
         allowed_values = set(request.allowed_values)
@@ -75,26 +91,30 @@ class AssistantReplyValidator:
         referenced_values = payload.get("referenced_values")
         if not isinstance(referenced_values, list):
             _fail("REPLY_INVALID_SCHEMA", "referenced_values must be a list")
-        for reference in referenced_values:
-            if not isinstance(reference, dict) or "field_code" not in reference or "value" not in reference:
-                _fail("REPLY_INVALID_SCHEMA", "Invalid referenced value entry")
-            field_code = reference.get("field_code")
-            if not isinstance(field_code, str) or not field_code:
-                _fail("REPLY_INVALID_SCHEMA", "Invalid referenced field_code")
-            if (field_code, str(reference.get("value"))) not in allowed_values:
-                _fail("REPLY_UNGROUNDED_VALUE", f"Reference to unknown value {field_code}")
-            requirement_no = reference.get("requirement_display_no")
-            if requirement_no is not None and requirement_no not in allowed_requirements:
-                _fail("REPLY_UNGROUNDED_REQUIREMENT", "Reference to unknown requirement")
+        if not redirect:
+            for reference in referenced_values:
+                if (
+                    not isinstance(reference, dict)
+                    or "field_code" not in reference
+                    or "value" not in reference
+                ):
+                    _fail("REPLY_INVALID_SCHEMA", "Invalid referenced value entry")
+                field_code = reference.get("field_code")
+                if not isinstance(field_code, str) or not field_code:
+                    _fail("REPLY_INVALID_SCHEMA", "Invalid referenced field_code")
+                value = reference.get("value")
+                if (field_code, str(value)) not in allowed_values:
+                    _fail("REPLY_UNGROUNDED_VALUE", f"Reference to unknown value {field_code}")
 
-        referenced_requirements = payload.get("referenced_requirement_display_nos")
-        if not isinstance(referenced_requirements, list):
-            _fail("REPLY_INVALID_SCHEMA", "referenced_requirement_display_nos must be a list")
-        for display_no in referenced_requirements:
+        for display_no in re.findall(r"REQ-[0-9]{1,6}", text):
             if display_no not in allowed_requirements:
                 _fail("REPLY_UNGROUNDED_REQUIREMENT", "Reference to unknown requirement")
 
-        for phrase in _FORBIDDEN_STATUS_CLAIMS:
+        performed = set(request.generation.performed_actions)
+        for phrase, actions in _STATUS_CLAIM_ACTIONS.items():
+            if phrase in text and not performed.intersection(actions):
+                _fail("REPLY_FORBIDDEN_STATUS_CLAIM", f"Reply must not claim {phrase}")
+        for phrase in _ALWAYS_FORBIDDEN_CLAIMS:
             if phrase in text:
                 _fail("REPLY_FORBIDDEN_STATUS_CLAIM", f"Reply must not claim {phrase}")
         return text

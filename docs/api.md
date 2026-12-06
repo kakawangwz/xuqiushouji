@@ -31,13 +31,23 @@ Content-Type: application/json
 
 响应 `200` 返回 `access_token` 与 `expires_in`，并设置 HttpOnly Cookie（供同源 SSE 使用）。
 
+本地 Web 验证台使用 dev-only 密码less 登录（仅 `APP_ENV=local|test` 且 `AUTH_MODE=local` 时挂载；
+staging/production 返回 404 且不出现在 OpenAPI）：
+
+| Method | Endpoint | 说明 |
+|---|---|---|
+| POST | `/api/v1/auth/dev-login` | 可选 `{subject}`；签发与 `/auth/login` 相同的 JWT，写 `auth.dev_login` 审计 |
+| GET | `/api/v1/auth/dev-users` | 返回 allowlist 中可解析的演示账号 `{subject, display_name}` |
+
 ## 2. 已实现端点
 
 ### 2.1 身份、模板与健康
 
 | Method | Endpoint | 说明 |
 |---|---|---|
-| POST | `/api/v1/auth/login` | 本地账号登录，返回 Bearer token |
+| POST | `/api/v1/auth/login` | 本地账号登录，返回 Bearer token（API/脚本） |
+| POST | `/api/v1/auth/dev-login` | **dev-only**：本地 Web 密码less 登录（staging/production 404） |
+| GET | `/api/v1/auth/dev-users` | **dev-only**：本地 Web 可切换演示账号 |
 | GET | `/api/v1/auth/me` | 当前用户、租户、角色与数据范围 |
 | GET | `/api/v1/templates` | 可用模板版本（MVP：`hospital_roster_general`） |
 | GET | `/healthz` | 存活检查 |
@@ -56,11 +66,20 @@ Content-Type: application/json
 | POST | `/api/v1/sessions/{session_id}/messages` | 发送用户消息；需 `Idempotency-Key`，返回 202 |
 | GET | `/api/v1/sessions/{session_id}/messages` | 消息列表 |
 | GET | `/api/v1/messages/{message_id}` | 消息与处理状态 |
-| GET | `/api/v1/messages/{message_id}/analysis` | 当前/历史解析结果 |
+| GET | `/api/v1/messages/{message_id}/analysis` | **只读**：该消息最新解析与历史尝试（意图、维度、字段、歧义、风险、模型/prompt） |
 | POST | `/api/v1/messages/{message_id}/retry` | 重试 `FAILED_FINAL` 消息 |
 | POST | `/api/v1/messages/{message_id}/skip-processing` | 跳过失败消息并推进序列 |
-| POST | `/api/v1/analyses/{analysis_id}/corrections` | 字段纠正；可选显式应用到需求 |
-| POST | `/api/v1/analyses/{analysis_id}/feedback` | 解析反馈（`MARKED_CORRECT`/`IGNORED`/`NEEDS_REVIEW`） |
+
+### 2.2.1 聊天控制意图
+
+用户消息中的自然语言意图由 Worker 路由。消息接口本身不需要额外字段：
+
+- `LISTEN`（“先别问了”）进入 LISTENING，本轮不产生 assistant 消息；`RESUME` 退出静默。
+- `SKIP`/`DEFER` 更新当前问题或目标维度节点；`REORDER` 不在聊天中使用，仅问题计划 API。
+- `REPORT` 创建阶段报告请求；`CLOSE_SESSION` 关闭会话且不产生 assistant 消息。
+- `CONFIRM_REQUIREMENT` / `WITHDRAW_REQUIREMENT` 为两步动作：第一轮询问并写 pending action，第二轮读取 `confirmation_decision`（CONFIRM/REJECT/UNCLEAR）后才执行或取消。
+- 旧意图值（ANSWER/ASK_CLARIFICATION/PRODUCT_HELP/PAUSE_LISTEN/REORDER）只用于读取历史分析。
+- 回复路由：`OFF_TOPIC`/`OUT_OF_SCOPE`/`ASK_QUESTION` 由 `redirect_reply` LLM 简短回应并拉回；`SENSITIVE_PRIVACY` 保持确定性；LLM 失败回退固定话术。
 
 发送消息示例：
 
@@ -102,7 +121,7 @@ Content-Type: application/json
 
 规则要点：
 
-- `CONFIRMED` 只能走 confirm，`WITHDRAWN` 只能走 withdraw；非法转换返回
+- `CONFIRMED` 可由 confirm 设置，或由用户直述 `PAIN_POINT`/`GOAL` 的 `USER_STATEMENT` 自动设置（无歧义、非差异）；`WITHDRAWN` 只能走 withdraw；非法转换返回
   `422 DOMAIN_VALIDATION_FAILED`。
 - 确认绑定 `requirement_id + version_no + actor + method`；版本过期返回 `409`。
 - 制度核验仅接受文本引用（名称/文号/版本/条款/院内链接），不接受文件上传。
@@ -127,7 +146,7 @@ Content-Type: application/json
 | Method | Endpoint | 说明 |
 |---|---|---|
 | POST | `/api/v1/sessions/{session_id}/reports` | 创建 `STAGE`/`FINAL`/`CHANGE` 报告任务；需 `Idempotency-Key`，返回 202 |
-| GET | `/api/v1/report-requests/{report_request_id}` | 报告请求状态与结果标识 |
+| GET | `/api/v1/report-requests/{report_request_id}` | 报告请求状态、失败错误码（`error_code`）与结果标识 |
 | GET | `/api/v1/reports/{report_id}` | 报告元数据、版本、生成人/时间 |
 | GET | `/api/v1/reports/{report_id}/markdown` | Markdown 内容；写 `report.exported` 审计（导出路径） |
 

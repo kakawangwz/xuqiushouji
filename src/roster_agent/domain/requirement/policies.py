@@ -12,6 +12,8 @@ from __future__ import annotations
 from roster_agent.domain.enums import (
     AuthorityStatus,
     DimensionCode,
+    FieldStatus,
+    RequirementStatus,
     RequirementType,
     RoleCode,
 )
@@ -61,6 +63,28 @@ def initial_authority_status(
 VERIFIER_SETTABLE_STATUSES: frozenset[AuthorityStatus] = frozenset(
     {AuthorityStatus.SOURCE_PROVIDED, AuthorityStatus.AUTHORIZED_VERIFIED}
 )
+
+
+def allows_user_statement_confirmation(
+    *,
+    requirement_type: RequirementType,
+    status: RequirementStatus,
+    field_statuses: tuple[str, ...],
+    has_discrepancy: bool,
+    actor_present: bool,
+) -> bool:
+    """USER_STATEMENT auto-confirmation eligibility.
+
+    Only non-normative PAIN_POINT/GOAL, TO_CONFIRM, no ambiguous field, no
+    discrepancy, and a real user actor.  Confidence is never a positive gate.
+    """
+    if not actor_present or has_discrepancy:
+        return False
+    if requirement_type not in {RequirementType.PAIN_POINT, RequirementType.GOAL}:
+        return False
+    if status is not RequirementStatus.TO_CONFIRM:
+        return False
+    return FieldStatus.TO_CLARIFY.value not in field_statuses
 
 
 def ensure_authority_verifier(roles: frozenset[RoleCode]) -> None:

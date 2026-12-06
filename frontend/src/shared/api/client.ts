@@ -2,10 +2,12 @@
 // here infers business state.
 
 import type {
-  AnalysisResponse,
   ConflictDto,
   DeletionRequestDto,
   FollowUpDto,
+  DevLoginResponse,
+  DevUser,
+  IntentAnalysisResponse,
   MeResponse,
   MessageAccepted,
   MessageDto,
@@ -116,11 +118,12 @@ function query(params: Record<string, QueryValue>): string {
 }
 
 export const api = {
-  login: (subject: string, password: string) =>
-    request<{ access_token: string; expires_in: number }>("/auth/login", {
+  devLogin: (subject?: string) =>
+    request<DevLoginResponse>("/auth/dev-login", {
       method: "POST",
-      body: { issuer: "local", subject, password },
+      body: subject ? { subject } : {},
     }),
+  devUsers: () => request<DevUser[]>("/auth/dev-users"),
   me: () => request<MeResponse>("/auth/me"),
   templates: () => request<TemplateSummary[]>("/templates"),
 
@@ -160,33 +163,12 @@ export const api = {
       idempotencyKey: newIdempotencyKey(),
     }),
   getMessage: (messageId: string) => request<MessageDto>(`/messages/${messageId}`),
+  getAnalysis: (messageId: string) =>
+    request<IntentAnalysisResponse>(`/messages/${messageId}/analysis`),
   retryMessage: (messageId: string) =>
     request<MessageDto>(`/messages/${messageId}/retry`, { method: "POST" }),
   skipProcessing: (messageId: string) =>
     request<MessageDto>(`/messages/${messageId}/skip-processing`, { method: "POST" }),
-
-  getAnalysis: (messageId: string) => request<AnalysisResponse>(`/messages/${messageId}/analysis`),
-  correctField: (
-    analysisId: string,
-    body: {
-      extracted_field_id: string;
-      new_value: unknown;
-      new_unit_code?: string | null;
-      new_scope?: Record<string, unknown>;
-      reason?: string;
-      apply_to_requirement_id?: string;
-      expected_requirement_version?: number;
-    },
-  ) =>
-    request<{ correction_id: string; applied_requirement_id: string | null; applied_version_no: number | null }>(
-      `/analyses/${analysisId}/corrections`,
-      { method: "POST", body },
-    ),
-  analysisFeedback: (analysisId: string, feedbackType: string, comment?: string) =>
-    request<Record<string, unknown>>(`/analyses/${analysisId}/feedback`, {
-      method: "POST",
-      body: { feedback_type: feedbackType, comment },
-    }),
 
   listRequirements: (
     sessionId: string,

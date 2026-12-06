@@ -46,6 +46,16 @@ def auth_headers(client: TestClient) -> dict[str, str]:
     return {"Authorization": f"Bearer {response.json()['access_token']}"}
 
 
+def _latest_template_version() -> str:
+    db = get_session_factory()()
+    try:
+        latest = ReferenceRepository(db).latest_template("hospital_roster_general")
+        assert latest is not None, "hospital_roster_general must be seeded"
+        return latest.version
+    finally:
+        db.close()
+
+
 def _create_session(client: TestClient, headers: dict[str, str]) -> dict:
     response = client.post(
         f"{BASE}/sessions",
@@ -100,7 +110,7 @@ def test_create_session_is_idempotent(client: TestClient, auth_headers: dict[str
     assert first.status_code == second.status_code == 201
     assert first.json()["session_id"] == second.json()["session_id"]
     assert first.json()["status"] == "INIT"
-    assert first.json()["template_version"] == "1.0.1"
+    assert first.json()["template_version"] == _latest_template_version()
 
 
 def test_message_requires_idempotency_key(client: TestClient, auth_headers: dict[str, str]) -> None:

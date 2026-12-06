@@ -491,6 +491,7 @@ class ReportRequestResponse(BaseModel):
     session_id: str
     report_type: ReportType
     status: str
+    error_code: str | None = None
     requested_after_input_seq: int
     created_at: datetime
 

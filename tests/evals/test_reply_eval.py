@@ -40,7 +40,7 @@ class CaseGenerator:
                 attempt=ReplyAttempt(
                     provider="eval",
                     model="eval",
-                    prompt_version="v1.2.0",
+                    prompt_version="v1.5.0",
                     prompt_hash="hash",
                     schema_version="1.0",
                     input_tokens=None,
@@ -57,11 +57,11 @@ class CaseGenerator:
                 "reply_text": self.case.get("reply_text", "已记录当前需求。"),
                 "used_question_id": self.case.get("used_question_id"),
                 "referenced_values": self.case.get("referenced_values", []),
-                "referenced_requirement_display_nos": self.case.get("referenced_requirement_display_nos", []),
+                "asked_missing_field": self.case.get("asked_missing_field"),
             },
             provider="eval",
             model="eval",
-            prompt_version="v1.2.0",
+            prompt_version="v1.5.0",
             prompt_hash="hash",
             schema_version="1.0",
         )
@@ -86,7 +86,7 @@ def _request(case: dict) -> AssistantReplyRequest:
         message_text="普通病区夜班至少 3 个护士。",
         session_status="COLLECTING",
         scenario_type="NEW_SYSTEM",
-        primary_intent="ADD_REQUIREMENT",
+        primary_intent=case.get("primary_intent", "ADD_REQUIREMENT"),
         question_id=question_id,
         question_text=question_text,
         missing_fields=tuple(
@@ -96,7 +96,7 @@ def _request(case: dict) -> AssistantReplyRequest:
     )
     return AssistantReplyRequest(
         generation=generation,
-        intents=frozenset({"ADD_REQUIREMENT"}),
+        intents=frozenset(case.get("intents", ["ADD_REQUIREMENT"])),
         fallback_reply=FALLBACK_TEXT,
         allowed_values=(("minimum_staff", "3"),),
         allowed_requirement_display_nos=("REQ-001",),

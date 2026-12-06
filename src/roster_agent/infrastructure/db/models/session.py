@@ -54,6 +54,8 @@ class Session(Base):
     #: No FK: messages reference sessions, so a FK here would be circular.
     processing_blocked_message_id: Mapped[uuid.UUID | None] = mapped_column(nullable=True)
     processing_block_reason: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    #: Single-turn confirmation/withdrawal (and later discrepancy) context.
+    pending_action_json: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
     closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = created_at_column()
     updated_at: Mapped[datetime] = updated_at_column()

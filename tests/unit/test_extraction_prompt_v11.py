@@ -4,8 +4,33 @@ from roster_agent.infrastructure.llm.prompt_manager import PromptManager
 PROMPT = PromptManager().get("analysis_proposal")
 
 
-def test_prompt_manager_loads_v11_by_default() -> None:
-    assert PROMPT.version == "v1.1.0"
+def test_prompt_manager_loads_v12_by_default() -> None:
+    assert PROMPT.version == "v1.3.0"
+
+
+def test_v12_prompt_defines_all_route_intents() -> None:
+    route_intents = [
+        "ADD_REQUIREMENT",
+        "MODIFY_REQUIREMENT",
+        "WITHDRAW_REQUIREMENT",
+        "CONFIRM_REQUIREMENT",
+        "DEFER",
+        "SKIP",
+        "LISTEN",
+        "RESUME",
+        "REPORT",
+        "CLOSE_SESSION",
+        "ASK_QUESTION",
+        "OFF_TOPIC",
+        "OUT_OF_SCOPE",
+        "SENSITIVE_PRIVACY",
+    ]
+    for intent in route_intents:
+        assert intent in PROMPT.system_prompt
+        assert intent in PROMPT.output_schema["$defs"]["intent"]["enum"]
+    assert "confirmation_decision" in PROMPT.output_schema["properties"]
+    assert "intent_evidence" not in PROMPT.output_schema["properties"]
+    assert "suggested_follow_up_dimensions" not in PROMPT.output_schema["properties"]
 
 
 def test_v11_prompt_lists_every_field_catalog_code() -> None:

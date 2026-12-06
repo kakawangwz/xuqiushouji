@@ -20,6 +20,7 @@ from roster_agent.domain.question_plan.planner import (
     ordered_missing_fields,
     recalculate_for_scope,
 )
+from roster_agent.domain.question_plan.template import validate_template_content
 from roster_agent.infrastructure.db.models.question_plan import SessionQuestionNode
 from roster_agent.infrastructure.db.models.session import Session
 from roster_agent.infrastructure.db.repositories.question_plan_repository import (
@@ -48,6 +49,7 @@ class QuestionPlanService:
         *,
         allowed_dimensions: frozenset[DimensionCode] | None = None,
     ) -> list[SessionQuestionNode]:
+        validate_template_content(template_content)
         created: list[SessionQuestionNode] = []
         position = 0
         for dimension in template_content.get("dimensions", []):
@@ -73,6 +75,7 @@ class QuestionPlanService:
                         "required_fields": question.get("required_fields")
                         or question.get("expected_fields", []),
                         "depends_on": question.get("depends_on", []),
+                        "completion_mode": question.get("completion_mode", "FIELDS"),
                         "covered_fields": [],
                         "missing_fields": [],
                         "follow_up_asks": 0,
@@ -106,6 +109,7 @@ class QuestionPlanService:
             coverage=ratio,
             critical_field_count=len([f for f in expected if f in catalog_critical]),
             text_zh=str(coverage.get("text_zh", "")),
+            completion_mode=str(coverage.get("completion_mode", "FIELDS")),
         )
 
     def views(
@@ -151,34 +155,50 @@ class QuestionPlanService:
         for node in self.nodes.by_question_ids(
             session.tenant_id,
             session.id,
-            [main_id, *(q.question_id for q in selection.related)],
+            [main_id],
         ):
             coverage = dict(node.answer_coverage_json or {})
-            if node.question_id == main_id:
-                if node.status in {
-                    QuestionNodeStatus.NOT_STARTED.value,
-                    QuestionNodeStatus.READY.value,
-                }:
-                    node.status = QuestionNodeStatus.ASKED.value
-                    coverage["follow_up_asks"] = int(coverage.get("follow_up_asks", 0))
-                elif node.status == QuestionNodeStatus.ASKED.value:
-                    asks = int(coverage.get("follow_up_asks", 0)) + 1
-                    coverage["follow_up_asks"] = asks
-                    if asks >= MAX_FOLLOW_UP_ASKS:
-                        expected = tuple(coverage.get("expected_fields", []))
-                        required = tuple(coverage.get("required_fields", expected)) or expected
-                        missing = ordered_missing_fields(
-                            required, expected, set(coverage.get("covered_fields", []))
-                        )
-                        coverage["missing_fields"] = list(missing)
-                        coverage["partial"] = bool(missing)
-                        node.status = QuestionNodeStatus.ENOUGH_INFO.value
-            elif not selection.is_follow_up and node.status in {
+            if node.status in {
                 QuestionNodeStatus.NOT_STARTED.value,
                 QuestionNodeStatus.READY.value,
             }:
                 node.status = QuestionNodeStatus.ASKED.value
+                coverage["follow_up_asks"] = int(coverage.get("follow_up_asks", 0))
+            elif node.status == QuestionNodeStatus.ASKED.value:
+                asks = int(coverage.get("follow_up_asks", 0)) + 1
+                coverage["follow_up_asks"] = asks
+                if asks >= MAX_FOLLOW_UP_ASKS:
+                    expected = tuple(coverage.get("expected_fields", []))
+                    required = tuple(coverage.get("required_fields", expected)) or expected
+                    missing = ordered_missing_fields(
+                        required, expected, set(coverage.get("covered_fields", []))
+                    )
+                    coverage["missing_fields"] = list(missing)
+                    coverage["partial"] = bool(missing)
+                    node.status = QuestionNodeStatus.ENOUGH_INFO.value
             node.answer_coverage_json = coverage
+        self.nodes.session.flush()
+
+    def mark_answered(self, session: Session, question_id: str) -> None:
+        """Advance an ASKED ANSWER-mode node after a substantive reply.
+
+        FIELDS nodes are deliberately ignored: they advance through field
+        coverage or the follow-up cap.  Keeping the guard here prevents a
+        future caller from bypassing the mode contract.
+        """
+        for node in self.nodes.by_question_ids(session.tenant_id, session.id, [question_id]):
+            if node.status != QuestionNodeStatus.ASKED.value:
+                continue
+            coverage = dict(node.answer_coverage_json or {})
+            if str(coverage.get("completion_mode", "FIELDS")) != "ANSWER":
+                continue
+            expected = tuple(coverage.get("expected_fields", []))
+            required = tuple(coverage.get("required_fields", expected)) or expected
+            missing = ordered_missing_fields(required, expected, set(coverage.get("covered_fields", [])))
+            coverage["missing_fields"] = list(missing)
+            coverage["partial"] = bool(missing)
+            node.answer_coverage_json = coverage
+            node.status = QuestionNodeStatus.ENOUGH_INFO.value
         self.nodes.session.flush()
 
     # -- controls ------------------------------------------------------------
@@ -239,6 +259,7 @@ class QuestionPlanService:
             coverage = dict(node.answer_coverage_json or {})
             expected = tuple(coverage.get("expected_fields", []))
             required = tuple(coverage.get("required_fields", expected)) or expected
+            completion_mode = str(coverage.get("completion_mode", "FIELDS"))
             existing = set(coverage.get("covered_fields", []))
             updated = sorted(existing | covered_fields)
             coverage["covered_fields"] = updated
@@ -246,7 +267,7 @@ class QuestionPlanService:
             coverage["missing_fields"] = list(missing)
             if expected and set(expected).issubset(updated):
                 coverage["partial"] = False
-                if QuestionNodeStatus(node.status) not in {
+                if completion_mode == "FIELDS" and QuestionNodeStatus(node.status) not in {
                     QuestionNodeStatus.DEFERRED,
                     QuestionNodeStatus.SKIPPED,
                     QuestionNodeStatus.NOT_APPLICABLE,

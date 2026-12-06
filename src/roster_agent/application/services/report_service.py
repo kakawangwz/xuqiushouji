@@ -152,6 +152,7 @@ class ReportService:
             session_id=str(row.session_id),
             report_type=row.report_type,  # type: ignore[arg-type]
             status=row.status,
+            error_code=row.error_code,
             requested_after_input_seq=row.requested_after_input_seq,
             created_at=row.created_at,
         )

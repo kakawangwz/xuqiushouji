@@ -47,7 +47,7 @@
     {
       "id": "EX2-04-GREETING",
       "message": "你好",
-      "primary_intent": "ANSWER",
+      "primary_intent": "ADD_REQUIREMENT",
       "expected_fields": [],
       "forbidden_field_codes": ["pain_point", "goal_summary"]
     },

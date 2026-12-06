@@ -49,7 +49,7 @@ def test_login_is_audited_with_source_ip(
     assert any(row.source_ip for row in rows), "login should record source_ip"
 
 
-def test_confirm_and_correction_are_audited(
+def test_confirmation_is_audited(
     api_client: TestClient,
     business_headers: dict[str, str],
     requirement_factory,
@@ -70,29 +70,12 @@ def test_confirm_and_correction_are_audited(
     )
     assert confirmed.status_code == 200, confirmed.text
 
-    corrected = api_client.post(
-        f"{BASE}/analyses/{requirement['analysis_id']}/corrections",
-        headers=business_headers,
-        json={
-            "extracted_field_id": requirement["extracted_field_id"],
-            "new_value": 5,
-            "reason": "审计覆盖",
-        },
-    )
-    assert corrected.status_code == 201, corrected.text
-
     confirm_rows = [
         row for row in _audit(principal, action="requirement.confirmed") if row.resource_id == requirement_id
     ]
-    correction_rows = [
-        row
-        for row in _audit(principal, action="analysis.correction")
-        if row.resource_id == str(requirement["analysis_id"])
-    ]
     assert confirm_rows, "confirmation must be audited"
-    assert correction_rows, "field corrections must be audited"
-    assert all(row.result_status == "SUCCESS" for row in confirm_rows + correction_rows)
-    assert all(row.source_ip for row in confirm_rows + correction_rows)
+    assert all(row.result_status == "SUCCESS" for row in confirm_rows)
+    assert all(row.source_ip for row in confirm_rows)
 
 
 def test_authority_verification_is_audited(

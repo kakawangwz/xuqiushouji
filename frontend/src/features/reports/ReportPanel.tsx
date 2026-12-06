@@ -59,10 +59,27 @@ export function ReportPanel({
       api.requestReport(sessionId, { report_type: reportType }),
     onSuccess: async (request) => {
       message.info("报告生成请求已提交，正在生成…");
+      let lastStatus = "QUEUED";
+      let errorCode: string | null = null;
       for (let attempt = 0; attempt < 8; attempt += 1) {
         await new Promise((resolve) => setTimeout(resolve, 1500));
-        const status = await api.getReportRequest(request.report_request_id);
-        if (status.status === "SUCCEEDED" || status.status === "FAILED") break;
+        try {
+          const status = await api.getReportRequest(request.report_request_id);
+          lastStatus = status.status;
+          errorCode = status.error_code;
+          if (status.status === "SUCCEEDED" || status.status === "FAILED") break;
+        } catch (error) {
+          message.error((error as Error).message);
+          lastStatus = "ERROR";
+          break;
+        }
+      }
+      if (lastStatus === "SUCCEEDED") {
+        message.success("报告已生成");
+      } else if (lastStatus === "FAILED") {
+        message.error(`报告生成失败${errorCode ? `：${errorCode}` : ""}`);
+      } else if (lastStatus !== "ERROR") {
+        message.warning("报告仍在生成，请稍后刷新");
       }
       void queryClient.invalidateQueries({ queryKey: queryKeys.reports(sessionId) });
     },
@@ -81,6 +98,9 @@ export function ReportPanel({
           </Button>
           <Button onClick={() => requestMutation.mutate("CHANGE")} loading={requestMutation.isPending}>
             变更报告
+          </Button>
+          <Button onClick={() => void reportsQuery.refetch()} loading={reportsQuery.isFetching}>
+            刷新列表
           </Button>
         </Space>
         <Typography.Paragraph type="secondary" style={{ marginTop: 8, marginBottom: 0 }}>

@@ -56,7 +56,7 @@ def test_reply_metrics_cover_fallback_validation_and_dlp() -> None:
     record_reply(
         source="FALLBACK",
         fallback=True,
-        validation_error="REPLY_MULTIPLE_QUESTIONS",
+        validation_error="REPLY_VALIDATION_FAILED",
         dlp_blocked=True,
         latency_ms=12.5,
     )

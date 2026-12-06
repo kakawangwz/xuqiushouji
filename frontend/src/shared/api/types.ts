@@ -31,6 +31,18 @@ export interface ApiErrorBody {
   details?: Record<string, unknown>;
 }
 
+export interface DevUser {
+  subject: string;
+  display_name: string;
+}
+
+export interface DevLoginResponse {
+  access_token: string;
+  expires_in: number;
+  subject: string;
+  display_name: string;
+}
+
 export interface MeResponse {
   user_id: string;
   tenant_id: string;
@@ -185,56 +197,6 @@ export interface RequirementListResponse {
   next_cursor: string | null;
 }
 
-export interface AnalysisField {
-  extracted_field_id: string;
-  dimension_code: string;
-  dimension_label: string;
-  field_code: string;
-  label_zh: string | null;
-  raw_text: string;
-  raw_value: unknown;
-  normalized_value: unknown;
-  display_value: string | null;
-  value_type: string;
-  unit_code: string | null;
-  scope: Record<string, unknown>;
-  constraint_type: string;
-  confidence_level: string;
-  field_status: string;
-  source_start_utf16: number;
-  source_end_utf16: number;
-  critical: boolean;
-  ambiguities: string[];
-}
-
-export interface AnalysisAttempt {
-  analysis_id: string;
-  message_id: string;
-  attempt_no: number;
-  analysis_status: string;
-  primary_intent: string | null;
-  secondary_intents: string[];
-  operation_types: string[];
-  related_requirement_display_nos: string[];
-  dimensions: string[];
-  fields: AnalysisField[];
-  ambiguities: { dimension_code: string; field_code: string; reason: string }[];
-  risk_flags: string[];
-  next_action: string | null;
-  model_provider: string;
-  model_name: string;
-  prompt_version: string;
-  base_session_revision: number;
-  created_at: string;
-  corrections: { correction_id: string; extracted_field_id: string; old_value: unknown; new_value: unknown; reason: string | null; created_at: string }[];
-}
-
-export interface AnalysisResponse {
-  message_id: string;
-  current: AnalysisAttempt | null;
-  history: AnalysisAttempt[];
-}
-
 export interface QuestionMissingField {
   field_code: string;
   label_zh: string;
@@ -251,6 +213,55 @@ export interface QuestionNode {
   missing_fields: QuestionMissingField[];
   partial: boolean;
   follow_up_asks: number;
+}
+
+export interface IntentFieldDto {
+  extracted_field_id: string;
+  dimension_code: string;
+  dimension_label: string;
+  field_code: string;
+  label_zh: string | null;
+  raw_text: string;
+  display_value: string | null;
+  value_type: string;
+  unit_code: string | null;
+  scope: Record<string, unknown>;
+  constraint_type: string;
+  confidence_level: string;
+  field_status: string;
+  source_start_utf16: number;
+  source_end_utf16: number;
+  critical: boolean;
+}
+
+export interface IntentAmbiguityDto {
+  dimension_code: string;
+  field_code: string;
+  reason: string;
+}
+
+export interface IntentAnalysisAttempt {
+  analysis_id: string;
+  message_id: string;
+  attempt_no: number;
+  analysis_status: string;
+  schema_version: string;
+  primary_intent: string | null;
+  secondary_intents: string[];
+  dimensions: string[];
+  fields: IntentFieldDto[];
+  ambiguities: IntentAmbiguityDto[];
+  risk_flags: string[];
+  model_provider: string;
+  model_name: string;
+  prompt_version: string;
+  created_at: string;
+}
+
+export interface IntentAnalysisResponse {
+  message_id: string;
+  current: IntentAnalysisAttempt | null;
+  history: IntentAnalysisAttempt[];
 }
 
 export interface QuestionPlan {
@@ -332,6 +343,7 @@ export interface ReportRequestResponse {
   session_id: string;
   report_type: ReportType;
   status: string;
+  error_code: string | null;
   requested_after_input_seq: number;
   created_at: string;
 }

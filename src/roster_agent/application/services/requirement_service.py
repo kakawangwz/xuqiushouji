@@ -11,6 +11,7 @@ Invariants enforced here:
 from __future__ import annotations
 
 import uuid
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
@@ -39,6 +40,7 @@ from roster_agent.domain.enums import (
     ActorType,
     AuthorityStatus,
     ChangeType,
+    ConfirmationMethod,
     ConflictStatus,
     ConstraintType,
     DimensionCode,
@@ -51,6 +53,7 @@ from roster_agent.domain.enums import (
 )
 from roster_agent.domain.errors import DomainError, ResourceNotFound, VersionConflict
 from roster_agent.domain.requirement.policies import (
+    allows_user_statement_confirmation,
     ensure_authority_status_untouched_by_confirmation,
     initial_authority_status,
 )
@@ -82,6 +85,23 @@ from roster_agent.infrastructure.db.repositories.evidence_repository import (
 from roster_agent.infrastructure.db.repositories.requirement_repository import (
     RequirementRepository,
 )
+
+
+@dataclass(frozen=True, slots=True)
+class Discrepancy:
+    """A same-field update whose new value differs from the current version."""
+
+    field_code: str
+    old_value: Any
+    new_value: Any
+    status_before: RequirementStatus
+
+
+@dataclass(slots=True)
+class CaptureResult:
+    requirement: Requirement
+    discrepancies: tuple[Discrepancy, ...] = ()
+    status_before: RequirementStatus | None = None
 
 
 class RequirementService:
@@ -120,6 +140,23 @@ class RequirementService:
         fields: list[ExtractedField],
         target: Requirement | None = None,
     ) -> Requirement:
+        return self.capture_dimension_with_discrepancies(
+            session=session,
+            message=message,
+            analysis=analysis,
+            fields=fields,
+            target=target,
+        ).requirement
+
+    def capture_dimension_with_discrepancies(
+        self,
+        *,
+        session: Session,
+        message: Message,
+        analysis: MessageAnalysis,
+        fields: list[ExtractedField],
+        target: Requirement | None = None,
+    ) -> CaptureResult:
         if not fields:
             raise DomainError("No fields supplied for capture")
         dimension = DimensionCode(fields[0].dimension_code)
@@ -131,7 +168,96 @@ class RequirementService:
         existing = self._find_overlapping(session, dimension, fields)
         if existing is not None:
             return self._append_from_fields(session, message, analysis, existing, fields)
-        return self._create_new(session, message, analysis, dimension, fields)
+        return CaptureResult(
+            requirement=self._create_new(session, message, analysis, dimension, fields),
+        )
+
+    def auto_confirm_user_statement(
+        self,
+        *,
+        session: Session,
+        message: Message,
+        requirement: Requirement,
+        has_discrepancy: bool = False,
+    ) -> bool:
+        """Confirm a directly user-stated PAIN_POINT/GOAL without a separate click.
+
+        The user's own message is the evidence.  The method never runs for
+        normative/policy-sensitive types, ambiguous fields, conflicts or
+        discrepancy updates.
+        """
+        actor = message.actor_user_id
+        version_no = requirement.current_version
+        values = self.requirements.field_values(session.tenant_id, requirement.id, version_no)
+        if not allows_user_statement_confirmation(
+            requirement_type=RequirementType(requirement.requirement_type),
+            status=RequirementStatus(requirement.status),
+            field_statuses=tuple(value.field_status for value in values),
+            has_discrepancy=has_discrepancy,
+            actor_present=actor is not None,
+        ):
+            return False
+        assert actor is not None
+        if self.requirements.confirmation(session.tenant_id, requirement.id, version_no) is not None:
+            return True
+
+        before_authority = requirement.authority_status
+        self.requirements.add_confirmation(
+            RequirementConfirmation(
+                tenant_id=session.tenant_id,
+                requirement_id=requirement.id,
+                version_no=version_no,
+                confirmed_by=actor,
+                confirmation_method=ConfirmationMethod.USER_STATEMENT.value,
+                confirmation_note="用户原话直接采用",
+            )
+        )
+        self.evidence_service.for_confirmation(
+            tenant_id=session.tenant_id,
+            requirement_id=requirement.id,
+            version_no=version_no,
+            confirmed_by=actor,
+            note="用户原话直接采用",
+        )
+        self.requirements.add_status_history(
+            RequirementStatusHistory(
+                tenant_id=session.tenant_id,
+                requirement_id=requirement.id,
+                version_no=version_no,
+                from_status=RequirementStatus.TO_CONFIRM.value,
+                to_status=RequirementStatus.CONFIRMED.value,
+                reason_code=ReasonCode.USER_STATED.value,
+                actor_type=ActorType.USER.value,
+                actor_user_id=actor,
+                source_message_id=message.id,
+            )
+        )
+        requirement.status = RequirementStatus.CONFIRMED.value
+        assert requirement.authority_status == before_authority
+        self.requirements.session.flush()
+        self.audit.record(
+            tenant_id=session.tenant_id,
+            actor_user_id=actor,
+            action="requirement.auto_confirmed",
+            resource_type="REQUIREMENT",
+            resource_id=requirement.id,
+            after={
+                "display_no": requirement.display_no,
+                "version_no": version_no,
+                "confirmation_method": ConfirmationMethod.USER_STATEMENT.value,
+            },
+        )
+        self.events.emit(
+            session,
+            "requirement.confirmed",
+            {
+                "requirement_id": str(requirement.id),
+                "display_no": requirement.display_no,
+                "version_no": version_no,
+                "confirmed_by": str(actor),
+            },
+        )
+        return True
 
     @staticmethod
     def _ensure_capture_target(session: Session, dimension: DimensionCode, target: Requirement) -> None:
@@ -210,9 +336,18 @@ class RequirementService:
                 return False
         return True
 
+    _FREE_TEXT_GOAL_CODES = frozenset({"pain_point", "goal_summary", "current_process_step"})
+
     def _find_overlapping(
         self, session: Session, dimension: DimensionCode, fields: list[ExtractedField]
     ) -> Requirement | None:
+        # Free-text pain points/goals have no reliable identity when scope is
+        # empty; merging them would silently overwrite the earlier item.  Only
+        # an explicit MODIFY target may append to an existing free-text item.
+        if any(field.field_code in self._FREE_TEXT_GOAL_CODES for field in fields) and all(
+            not self._scope_key(field.scope_json or {}) for field in fields
+        ):
+            return None
         incoming_scopes = {self._scope_key(field.scope_json or {}) for field in fields}
         for candidate in self.requirements.list_for_session(
             session.tenant_id, session.id, dimensions=(dimension.value,)
@@ -388,16 +523,17 @@ class RequirementService:
         analysis: MessageAnalysis,
         requirement: Requirement,
         fields: list[ExtractedField],
-    ) -> Requirement:
+    ) -> CaptureResult:
         current_no = requirement.current_version
         existing = self.requirements.field_values(session.tenant_id, requirement.id, current_no)
+        old_status = RequirementStatus(requirement.status)
+        discrepancies = self._discrepancies(existing, fields, old_status)
         replace_codes = {field.field_code for field in fields}
         carried = [row for row in existing if row.field_code not in replace_codes]
         new_version_no = current_no + 1
         previous = self.requirements.current_version(session.tenant_id, requirement.id)
         title = self._title(DimensionCode(requirement.dimension_code), fields)
         merged_snapshot = self._merge_snapshot(previous, title, fields, carried)
-        old_status = RequirementStatus(requirement.status)
         new_status = old_status
         if old_status is RequirementStatus.CONFIRMED:
             # New information invalidates a previous confirmation.
@@ -491,7 +627,37 @@ class RequirementService:
                 "changed_fields": sorted(replace_codes),
             },
         )
-        return requirement
+        return CaptureResult(
+            requirement=requirement,
+            discrepancies=tuple(discrepancies),
+            status_before=old_status,
+        )
+
+    @staticmethod
+    def _discrepancies(
+        existing: list[RequirementFieldValue],
+        fields: list[ExtractedField],
+        status_before: RequirementStatus,
+    ) -> list[Discrepancy]:
+        by_code = {row.field_code: row for row in existing}
+        result: list[Discrepancy] = []
+        for field in fields:
+            row = by_code.get(field.field_code)
+            if row is None:
+                continue
+            if not RequirementService._scopes_compatible(row.scope_json or {}, field.scope_json or {}):
+                continue
+            if row.normalized_value_json == field.normalized_value_json:
+                continue
+            result.append(
+                Discrepancy(
+                    field_code=field.field_code,
+                    old_value=row.normalized_value_json,
+                    new_value=field.normalized_value_json,
+                    status_before=status_before,
+                )
+            )
+        return result
 
     @staticmethod
     def _description(fields: list[ExtractedField]) -> str:
@@ -854,6 +1020,121 @@ class RequirementService:
             session,
             "requirement.withdrawn",
             {"requirement_id": str(requirement.id), "display_no": requirement.display_no},
+        )
+        return requirement
+
+    def revert_rejected_update(
+        self,
+        principal: Principal,
+        requirement_id: uuid.UUID,
+        *,
+        expected_version: int,
+        previous_version_no: int,
+        status_before: RequirementStatus,
+        source_message_id: uuid.UUID | None = None,
+    ) -> Requirement:
+        """Restore the previous values after the user rejects a discrepancy."""
+        requirement, session = self._load_for_write(principal, requirement_id)
+        self._ensure_version(requirement, expected_version)
+        previous = self.requirements.version(principal.tenant_id, requirement.id, previous_version_no)
+        previous_values = self.requirements.field_values(
+            principal.tenant_id, requirement.id, previous_version_no
+        )
+        if previous is None or not previous_values:
+            raise DomainError("Previous requirement version is unavailable")
+        old_status = RequirementStatus(requirement.status)
+        if status_before is RequirementStatus.CONFIRMED:
+            ensure_transition(old_status, RequirementStatus.CONFIRMED)
+        elif status_before is not old_status:
+            ensure_transition(old_status, status_before)
+        new_no = requirement.current_version + 1
+        version = RequirementVersion(
+            tenant_id=principal.tenant_id,
+            requirement_id=requirement.id,
+            version_no=new_no,
+            title=previous.title,
+            description=previous.description,
+            scope_json=previous.scope_json,
+            constraint_type=previous.constraint_type,
+            priority=previous.priority,
+            priority_status=previous.priority_status,
+            content_snapshot_json=previous.content_snapshot_json,
+            change_type=ChangeType.CORRECTED.value,
+            change_reason="用户拒绝最新值，恢复原值",
+            source_message_id=source_message_id,
+            changed_by=principal.user_id,
+        )
+        self.requirements.add_version(version)
+        for row in previous_values:
+            self.requirements.add_field_value(
+                RequirementFieldValue(
+                    tenant_id=principal.tenant_id,
+                    requirement_id=requirement.id,
+                    version_no=new_no,
+                    field_code=row.field_code,
+                    ordinal=row.ordinal,
+                    raw_value_json=row.raw_value_json,
+                    normalized_value_json=row.normalized_value_json,
+                    value_type=row.value_type,
+                    unit_code=row.unit_code,
+                    constraint_type=row.constraint_type,
+                    scope_json=row.scope_json,
+                    source_extracted_field_id=row.source_extracted_field_id,
+                    field_status=row.field_status,
+                )
+            )
+        if status_before is RequirementStatus.CONFIRMED:
+            self.requirements.add_confirmation(
+                RequirementConfirmation(
+                    tenant_id=principal.tenant_id,
+                    requirement_id=requirement.id,
+                    version_no=new_no,
+                    confirmed_by=principal.user_id,
+                    confirmation_method=ConfirmationMethod.EXPLICIT_TEXT.value,
+                    confirmation_note="用户拒绝最新值，确认保留原值",
+                )
+            )
+            self.evidence_service.for_confirmation(
+                tenant_id=principal.tenant_id,
+                requirement_id=requirement.id,
+                version_no=new_no,
+                confirmed_by=principal.user_id,
+                note="用户拒绝最新值，确认保留原值",
+            )
+        requirement.current_version = new_no
+        requirement.status = status_before.value
+        self.requirements.add_status_history(
+            RequirementStatusHistory(
+                tenant_id=principal.tenant_id,
+                requirement_id=requirement.id,
+                version_no=new_no,
+                from_status=old_status.value,
+                to_status=status_before.value,
+                reason_code=ReasonCode.USER_REJECTED_CHANGE.value,
+                actor_type=ActorType.USER.value,
+                actor_user_id=principal.user_id,
+                source_message_id=source_message_id,
+            )
+        )
+        self.requirements.session.flush()
+        self.audit.record(
+            tenant_id=principal.tenant_id,
+            actor_user_id=principal.user_id,
+            action="requirement.reverted",
+            resource_type="REQUIREMENT",
+            resource_id=requirement.id,
+            before={"version_no": expected_version},
+            after={"version_no": new_no, "status": status_before.value},
+        )
+        self.events.emit(
+            session,
+            "requirement.updated",
+            {
+                "requirement_id": str(requirement.id),
+                "display_no": requirement.display_no,
+                "version_no": new_no,
+                "reverted": True,
+            },
         )
         return requirement
 
