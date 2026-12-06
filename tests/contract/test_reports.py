@@ -78,6 +78,7 @@ def test_report_generation_markdown_and_unresolved_metadata(
     status = api_client.get(f"{BASE}/report-requests/{request_id}", headers=business_headers)
     assert status.status_code == 200, status.text
     assert status.json()["status"] == "SUCCEEDED"
+    assert status.json()["error_code"] is None
 
     listed = api_client.get(f"{BASE}/sessions/{session_id}/reports", headers=business_headers)
     assert listed.status_code == 200, listed.text

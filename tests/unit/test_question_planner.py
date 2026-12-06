@@ -74,20 +74,6 @@ def test_skipped_and_deferred_are_never_selected() -> None:
     assert selection.main.question_id == "ready"
 
 
-def test_related_questions_come_from_same_dimension_or_dependency() -> None:
-    selection = P.select_next(
-        (
-            node("main", priority=90, dimension=DimensionCode.HARD_CONSTRAINTS, position=1),
-            node("same-dim", priority=10, dimension=DimensionCode.HARD_CONSTRAINTS, position=2),
-            node("other", priority=80, dimension=DimensionCode.REPORTS_METRICS, position=3),
-        )
-    )
-    assert selection is not None
-    assert selection.main.question_id == "main"
-    assert [item.question_id for item in selection.related] == ["same-dim"]
-    assert len(selection.related) <= 2
-
-
 def test_asked_question_remains_current_until_answered() -> None:
     selection = P.select_next(
         (

@@ -33,6 +33,7 @@ schema: spec-driven
 
 context: |
   OpenSpec 从本次起是唯一变更入口；spec-kit 的 specs/ 与 .specify/ 是历史基线，只读不动。
+  宪章：openspec/constitution.md（v2.0.0，取代 .specify/memory/constitution.md；后续修订走 OpenSpec change，不再使用 /speckit-constitution）。
   行为基线：specs/001-requirement-collection-mvp/spec.md、docs/PRD_V2、docs/技术方案_V2。
   分层：domain → application → infrastructure → apps，domain 不依赖框架。
   安全：tenant-owned 表必须 RLS；日志不得记录原文、令牌、密钥。

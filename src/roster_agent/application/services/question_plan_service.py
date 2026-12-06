@@ -151,33 +151,27 @@ class QuestionPlanService:
         for node in self.nodes.by_question_ids(
             session.tenant_id,
             session.id,
-            [main_id, *(q.question_id for q in selection.related)],
+            [main_id],
         ):
             coverage = dict(node.answer_coverage_json or {})
-            if node.question_id == main_id:
-                if node.status in {
-                    QuestionNodeStatus.NOT_STARTED.value,
-                    QuestionNodeStatus.READY.value,
-                }:
-                    node.status = QuestionNodeStatus.ASKED.value
-                    coverage["follow_up_asks"] = int(coverage.get("follow_up_asks", 0))
-                elif node.status == QuestionNodeStatus.ASKED.value:
-                    asks = int(coverage.get("follow_up_asks", 0)) + 1
-                    coverage["follow_up_asks"] = asks
-                    if asks >= MAX_FOLLOW_UP_ASKS:
-                        expected = tuple(coverage.get("expected_fields", []))
-                        required = tuple(coverage.get("required_fields", expected)) or expected
-                        missing = ordered_missing_fields(
-                            required, expected, set(coverage.get("covered_fields", []))
-                        )
-                        coverage["missing_fields"] = list(missing)
-                        coverage["partial"] = bool(missing)
-                        node.status = QuestionNodeStatus.ENOUGH_INFO.value
-            elif not selection.is_follow_up and node.status in {
+            if node.status in {
                 QuestionNodeStatus.NOT_STARTED.value,
                 QuestionNodeStatus.READY.value,
             }:
                 node.status = QuestionNodeStatus.ASKED.value
+                coverage["follow_up_asks"] = int(coverage.get("follow_up_asks", 0))
+            elif node.status == QuestionNodeStatus.ASKED.value:
+                asks = int(coverage.get("follow_up_asks", 0)) + 1
+                coverage["follow_up_asks"] = asks
+                if asks >= MAX_FOLLOW_UP_ASKS:
+                    expected = tuple(coverage.get("expected_fields", []))
+                    required = tuple(coverage.get("required_fields", expected)) or expected
+                    missing = ordered_missing_fields(
+                        required, expected, set(coverage.get("covered_fields", []))
+                    )
+                    coverage["missing_fields"] = list(missing)
+                    coverage["partial"] = bool(missing)
+                    node.status = QuestionNodeStatus.ENOUGH_INFO.value
             node.answer_coverage_json = coverage
         self.nodes.session.flush()
 

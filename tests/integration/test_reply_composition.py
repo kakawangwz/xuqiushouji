@@ -54,7 +54,6 @@ class ReplyProvider(MockProvider):
                 "reply_text": reply_text,
                 "used_question_id": used_question_id,
                 "referenced_values": [{"field_code": "minimum_staff", "value": 3}],
-                "referenced_requirement_display_nos": [],
             },
             provider=self.name,
             model=self.model,
@@ -105,7 +104,7 @@ def test_valid_llm_reply_is_used_and_recorded(principal_bundle) -> None:
     assert len(assistant) == 1
     assert assistant[0].content_redacted.startswith("已记录夜班至少 3 个护士")
     calls = _reply_calls(principal, settings, message_id)
-    assert [(row.status, row.prompt_version) for row in calls] == [("SUCCESS", "assistant_reply/v1.2.0")]
+    assert [(row.status, row.prompt_version) for row in calls] == [("SUCCESS", "assistant_reply/v1.5.0")]
 
 
 def test_retry_once_then_success(principal_bundle) -> None:
@@ -203,12 +202,10 @@ def test_sensitive_privacy_never_calls_llm_reply(principal_bundle) -> None:
             "schema_version": "1.0",
             "primary_intent": "SENSITIVE_PRIVACY",
             "secondary_intents": [],
-            "intent_evidence": [],
             "field_proposals": [],
             "requirement_references": [],
             "ambiguities": [],
             "risk_flags": [],
-            "suggested_follow_up_dimensions": [],
         }
     }
     session_id = create_session(settings, principal)

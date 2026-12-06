@@ -6,7 +6,7 @@
 > **技术栈：** Python 3.14.x、FastAPI、Pydantic 2.x、SQLAlchemy 2.1、PostgreSQL 18、Redis、Celery 5.7、React + TypeScript  
 > **文档定位：** 定义可供研发拆分任务、建立数据库迁移、实现 API/Agent/前端、测试和部署的技术基线。
 
-> 本方案只覆盖医院排班需求收集、动态澄清、结构化需求台账、证据链、确认/纠正、冲突和待跟进、三栏工作台、会话管理和 Markdown 报告。**不实现真实排班求解、排班表发布、真实审批执行、员工自助换班交易、生产 HR/HIS/考勤系统双向写入，也不自动作出劳动法规或医院制度合规结论。**
+> 本方案只覆盖医院排班需求收集、动态澄清、结构化需求台账、证据链、确认/纠正、冲突和待跟进、会话管理和 Markdown 报告。生产交付为 HTTP-only API；三栏 Web 只做本地验证。**不实现真实排班求解、排班表发布、真实审批执行、员工自助换班交易、生产 HR/HIS/考勤系统双向写入，也不自动作出劳动法规或医院制度合规结论。**
 >
 > 本版本保留 V1.0 的总体方向——模块化单体、API 与 Worker 分离、PostgreSQL 作为业务事实源、Redis/Celery 承担异步任务、LLM 只做理解和候选建议——并补齐消息顺序、事务边界、状态机、表结构、字段定义、权限、重试、SSE、快照一致性和可验收接口。
 
@@ -43,7 +43,7 @@
 | 日志/追踪 | structlog 或标准 logging + OpenTelemetry | 结构化日志、Trace/Metric，不记录敏感原文 |
 | 评测/测试 | pytest、Playwright、Locust | 后端、E2E、负载与模型评测 |
 | 代码质量 | Ruff、Pyright 或 mypy、pre-commit | CI 强制检查 |
-| 前端 | React + TypeScript + Vite | 三栏工作台 |
+| 前端 | React + TypeScript + Vite | 本地验证台（非生产 UI） |
 | 前端状态 | TanStack Query + Zustand | 服务端事实数据 vs 临时交互状态分离 |
 | 组件库 | Ant Design（择一） | 表单、抽屉、标签、表格等统一组件 |
 | 部署 | Docker Compose（试点）/ K8s（按需） | 不强制 MVP 使用 K8s |
@@ -64,7 +64,7 @@
 
 ## 1.4 MVP 交付边界
 
-**P0 必须实现：** 单一试点模板、17 个维度、多意图解析、跨维度字段抽取、归一化、需求台账、三套状态、证据、版本、冲突候选、待跟进、问题规划、静默/暂停/恢复/跳过/延后/重排、三栏工作台、字段纠正、需求确认、制度核验、Markdown 快照报告、基础认证/租户隔离/RBAC、审计、备份和监控。
+**P0 必须实现：** 单一试点模板、17 个维度、多意图解析、跨维度字段抽取、归一化、需求台账、三套状态、证据、版本、冲突候选、待跟进、问题规划、静默/暂停/恢复/跳过/延后/重排、对话式确认/纠正、制度核验、Markdown 快照报告、基础认证/租户隔离/RBAC、审计、备份和监控。Web 本地验证台不计入生产 P0。
 
 **MVP 不做：** 自动排班、实际审批、班表发布、生产 HR/HIS/考勤双向写入、员工换班交易、自动法规判定、完整模板可视化编辑器、语音持续监听、多 Agent 协作、向量检索、多角色电子签章。
 
@@ -76,7 +76,7 @@
 
 ```mermaid
 flowchart TB
-  USER[医院业务用户 / 产品实施人员] --> WEB[React 三栏工作台]
+  USER[医院业务用户 / 产品实施人员] --> WEB[React 本地验证台（非生产）]
   WEB -->|HTTPS REST| NGINX[Nginx / Ingress]
   WEB <-->|SSE| NGINX
   NGINX --> API[FastAPI API Service]
@@ -236,11 +236,13 @@ flowchart TD
 - LLM `confidence_level` 不代表统计学概率，不可用来升级需求状态。
 - 输出仅为提案；服务端基于当前 Session 状态、授权、合法状态转换和数据完整性产生 DomainCommand。
 
-### 意图枚举（对齐 PRD）
+### 意图枚举（对齐 PRD，14 个路由意图）
 
-`ANSWER`、`ASK_CLARIFICATION`、`ADD_REQUIREMENT`、`MODIFY_REQUIREMENT`、`WITHDRAW_REQUIREMENT`、`SKIP`、`DEFER`、`REORDER`、`PAUSE_LISTEN`、`RESUME`、`REPORT`、`OFF_TOPIC`、`SENSITIVE_PRIVACY`、`OUT_OF_SCOPE`、`PRODUCT_HELP`。
+`ADD_REQUIREMENT`、`MODIFY_REQUIREMENT`、`WITHDRAW_REQUIREMENT`、`CONFIRM_REQUIREMENT`、`DEFER`、`SKIP`、`LISTEN`、`RESUME`、`REPORT`、`CLOSE_SESSION`、`ASK_QUESTION`、`OFF_TOPIC`、`SENSITIVE_PRIVACY`、`OUT_OF_SCOPE`。
 
-可额外出现 `CONFIRM_REQUIREMENT`，但确认需求必须由明确 UI/API 操作或能够无歧义定位对象和版本的用户自然语言指令触发；若自然语言目标不唯一，必须追问，不自动确认。
+- 旧值 `ANSWER`、`ASK_CLARIFICATION`、`PRODUCT_HELP`、`PAUSE_LISTEN`、`REORDER` 仅用于读取历史分析；新 Proposal 必须拒绝这些值。
+- `CONFIRM_REQUIREMENT` / `WITHDRAW_REQUIREMENT` 采用两步动作：第一轮询问，第二轮读取显式 `confirmation_decision`（CONFIRM/REJECT/UNCLEAR）；目标不唯一时追问，不自动确认。
+- `REORDER` 不再是聊天意图，仅保留问题计划 API。
 
 ## 3.4 领域字段抽取与归一化
 
@@ -552,11 +554,11 @@ RLS 是纵深防御，不替代应用授权。由于表 Owner 通常不受 RLS �
 
 ---
 
-# 7. Web 三栏工作台与实时事件
+# 7. 本地验证台（非生产）与实时事件
 
 ## 7.1 页面布局
 
-按 PRD 桌面端优先：顶部 Header 56–64px；左侧需求清单 280–320px；中间对话最小 520px 并弹性伸缩；右侧理解面板 320–360px。1024px 以下左右面板可收起；平板改抽屉/Tab；手机端不作为 MVP 主验收。
+生产环境不部署 Web。本地验证台按桌面端优先：顶部 Header 56–64px；左侧需求清单 280–320px；中间对话最小 520px 并弹性伸缩；右侧冲突/跟进与报告 320–360px。1024px 以下左右面板可收起；平板改抽屉/Tab。聊天区用 `useInfiniteQuery` 读取 `next_cursor`，首次自动加载全部消息页。
 
 ## 7.2 左侧需求清单
 
@@ -568,20 +570,13 @@ RLS 是纵深防御，不替代应用授权。由于表 Owner 通常不受 RLS �
 
 支持用户消息、Agent 提问、阶段总结、冲突提示、需求变更、系统状态消息。输入支持多行、Enter 发送、Shift+Enter 换行。发送后展示“发送中/已接收/排队/解析中/完成/失败”。断网时保留草稿，但不能显示为已保存。
 
-`LISTENING` 状态显示“正在倾听，你可以继续补充”，仍能发送消息；需求卡和解析面板可更新，但 Agent 不生成自动追问。`PAUSED` 则显示“已暂停”，只接受恢复/关闭等控制命令。
+`LISTENING` 状态显示“正在倾听，你可以继续补充”，仍能发送消息；需求卡可静默更新，但 Agent 不生成自动追问。`PAUSED` 则显示“已暂停”，只接受恢复/关闭等控制命令。
 
-## 7.4 右侧本轮意图理解
+## 7.4 右侧冲突/跟进与报告
 
-默认展示最近一条用户消息的解析；点击历史消息切换到对应的历史分析。展示：意图、维度、操作类型、抽取字段/原值/单位/范围、关联需求、置信等级、歧义、风险、下一步候选动作、来源定位。
+右侧只展示冲突、待跟进事项和报告入口，不展示逐轮意图解析、字段纠正或反馈。需求详情抽屉只读；确认/编辑/撤回通过对话完成。
 
-不展示模型 CoT、隐藏推理、系统 Prompt、原始长响应或其他 Session 数据。
-
-纠错行为分三种：
-1. **分析纠正**：修正模型抽取字段，写 `analysis_corrections`，保持原始 Analysis 不变；
-2. **应用到需求草稿**：在用户明确选择后，通过 RequirementService 创建新 RequirementVersion；
-3. **确认需求**：单独调用确认 API，绑定需求版本和确认人。
-
-“标记解析正确”只产生反馈记录，不等于需求确认和制度核验。
+分析展示、字段纠正和反馈 API 已删除；`message_analyses` / `extracted_fields` / `analysis_corrections` / `analysis_feedback` 表保留用于历史、审计与迁移漂移检查。
 
 ## 7.5 前端数据与状态管理
 
@@ -589,7 +584,7 @@ RLS 是纵深防御，不替代应用授权。由于表 Owner 通常不受 RLS �
 - Zustand 仅管理当前选中消息、选中需求、侧栏展开状态、输入草稿等临时 UI 状态。
 - SSE 收到事件后按事件类型失效对应 Query Cache；必要时用 REST 拉取权威快照。
 - 前端只允许对“发送中”消息做乐观展示，需求状态以服务端事件/查询为准。
-- 三栏所有跳转使用 `message_id/analysis_id/field_id/requirement_id/evidence_id`，不能依赖显示顺序或文本匹配。
+- 三栏所有跳转使用 `message_id/requirement_id/evidence_id`，不能依赖显示顺序或文本匹配。
 
 ## 7.6 SSE 事件契约
 
@@ -599,8 +594,6 @@ RLS 是纵深防御，不替代应用授权。由于表 Owner 通常不受 RLS �
 |---|---|---|
 | `message.accepted` | message_id、message_seq、processing_status | 消息接收 |
 | `message.processing` | message_id、stage | 处理状态 |
-| `analysis.completed` | message_id、analysis_id、analysis_status | 右侧解析更新 |
-| `analysis.corrected` | analysis_id、correction_id、revision | 展示人工纠正 |
 | `requirement.created` | requirement_id、display_no、version_no | 左侧新增 |
 | `requirement.updated` | requirement_id、version_no、changed_fields | 左侧刷新 |
 | `requirement.confirmed` | requirement_id、version_no、confirmed_by | 已确认状态 |
@@ -1348,8 +1341,6 @@ sequenceDiagram
 | POST | `/requirements/{requirement_id}/withdraw` | 撤回需求 | 200 |
 | POST | `/requirements/{requirement_id}/authority-verifications` | 制度核验 | 201 |
 | GET | `/requirements/{requirement_id}/versions` | 版本历史 | 200 |
-| POST | `/analyses/{analysis_id}/corrections` | 修正右侧字段 | 201 |
-| POST | `/analyses/{analysis_id}/feedback` | 标记理解正确/忽略/反馈 | 201 |
 | GET | `/sessions/{session_id}/question-plan` | 问题计划 | 200 |
 | PATCH | `/sessions/{session_id}/question-plan` | 用户调整顺序/延后/跳过 | 200 |
 | POST | `/sessions/{session_id}/controls` | listen/pause/resume/review/close | 200 |
@@ -1518,6 +1509,8 @@ ProviderAdapter 必须统一处理：连接/读取超时、重试分类、429/5x
 
 MVP 默认一条用户消息只进行一次核心联合解析：多意图 + 字段抽取 + 歧义 + 风险候选。下一问优先由规则模板生成；只有需要自然语言润色时再调用一个短生成请求。这样降低成本、响应尾延迟和多次模型调用之间的结果不一致。
 
+回复由 `ReplyPolicy` 选择模式：`NONE`（LISTENING/PAUSED/`LISTEN`）、`SAFETY_FIXED`（`SENSITIVE_PRIVACY`）、`ASK_QUESTION_LLM`（概念/产品提问）、`REDIRECT_LLM`（`OFF_TOPIC`/`OUT_OF_SCOPE`）、`SUBSTANTIVE_LLM`（其余）。redirect/explain 使用独立 `redirect_reply/v1.0.0` Prompt，OUT_OF_SCOPE 必须先说明边界再拉回；连续跑题次数从最近分析派生并注入 Prompt，阈值默认 2。LLM 失败回退确定性话术。
+
 模型路由只允许在 Provider 配置中预设：`analysis_model`、`optional_rephrase_model`。MVP 不启用 Agent 自主选择模型或动态访问外部工具。
 
 ## 12.3 Prompt 版本管理
@@ -1579,27 +1572,25 @@ class StrictProposal(BaseModel):
 用户输入：“先别问了，我想想。另外夜班人数从 2 个改成 3 个，报表先放后面。”
 
 期望处理：
-- 识别 `PAUSE_LISTEN`/LISTENING、`MODIFY_REQUIREMENT`、`DEFER` 多个意图；
+- 识别 `LISTEN`、`MODIFY_REQUIREMENT`、`DEFER` 多个意图；
 - 校验“夜班 2 人”目标需求是否唯一，不唯一则新建候选或发起澄清；
 - 创建 RequirementVersion 记录 2→3，附消息证据；
 - 报表相关 QuestionNode 变成 DEFERRED；
 - Session 进入 LISTENING；
-- 不创建 Assistant 实质追问；
+- 不创建任何 Assistant 消息（静默严格不回复）；
 - 新需求仍为 RECORDED/TO_CONFIRM，绝不因用户说“从 2 改成 3”就无条件确认为制度规则。
 
-## 13.3 右侧纠正
+## 13.3 右侧纠正（已删除）
 
-1. 用户在右侧编辑字段；
-2. API 校验分析归属、租户权限、字段码和 expected version；
-3. 写 `analysis_corrections`，原 Analysis 不变；
-4. 用户选择“应用到需求”时，调用 RequirementService 对草稿版本创建新版本；
-5. 写审计和 SessionEvent；
-6. 左侧需求卡刷新，聊天原文不变；
-7. 如果编辑会影响 CONFIRMED 需求，必须重新评估状态并转 TO_CONFIRM/CONFLICT，不允许在后台静默保持确认。
+本节为历史设计。分析展示/字段纠正/反馈 API 已删除，Web 不再提供右侧编辑；字段纠正通过对话产生新需求版本。`analysis_corrections` / `analysis_feedback` 表保留，避免破坏历史数据与迁移漂移。
 
 ## 13.4 需求确认和制度核验
 
-普通需求确认：授权用户在左侧需求详情确认特定 `version_no`，后端校验角色、数据范围、状态和版本一致性，插入 confirmation 和 USER_CONFIRMATION Evidence，更新 Requirement.status=CONFIRMED。
+普通需求确认：授权用户在需求详情确认特定 `version_no`，后端校验角色、数据范围、状态和版本一致性，插入 confirmation 和 USER_CONFIRMATION Evidence，更新 Requirement.status=CONFIRMED。
+
+自动确认（USER_STATEMENT）：用户本人直述的 `PAIN_POINT`/`GOAL`，在来源可定位、无歧义、非差异更新且发送者为用户本人时，服务端在创建/追加版本后写入 `USER_STATEMENT` 确认、`USER_CONFIRMATION` 证据、`USER_STATED` 状态历史与 `requirement.auto_confirmed` 审计，状态进入 `CONFIRMED`；`authority_status` 不变。歧义、低置信度、冲突或差异更新不得自动确认。
+
+对话确认/撤回：采用两步动作；第一轮解析目标并写 `sessions.pending_action_json`，第二轮读取 `confirmation_decision`（CONFIRM/REJECT/UNCLEAR）后才执行确认或撤回。差异更新先落 `TO_CONFIRM`，用户确认后 `CONFIRMED`；拒绝时追加回退版本（旧值），恢复差异前状态并记录 `USER_REJECTED_CHANGE`。
 
 制度核验：制度责任人打开规则详情，检查制度来源、版本、适用范围、生效日期，提交独立核验记录，AuthorityService 更新 authority_status。系统管理员不能仅凭管理角色执行核验。
 
@@ -1807,7 +1798,7 @@ RPO/RTO 必须由医院 IT 和业务负责人确认。建议试点至少：每�
 | API Contract | Pydantic Schema、HTTP 错误码、Idempotency、权限 | pytest + OpenAPI Contract |
 | Worker | 重复投递、重试、租约过期、fencing、任务崩溃恢复 | Celery Eager 不足以替代真实 Broker 集成测试 |
 | LLM Eval | 多意图、字段、来源区间、风险、静默控制、结构化输出 | 冻结标注集 |
-| E2E | 三栏 UI、编辑纠正、确认、报告、SSE 补拉 | Playwright |
+| E2E | 本地验证台：需求卡、只读详情、冲突、报告、完整历史、SSE 补拉 | Playwright |
 | Security | 多租户/多角色、DLP、Prompt Injection、RLS、导出 | 安全测试矩阵/渗透测试 |
 | Performance | 100 活跃 Session、队列积压、模型限流、DB 锁 | Locust/k6 + Mock Provider |
 | Resilience | Redis 停机、Worker kill、PG failover、SSE reconnect、备份恢复 | 故障注入和演练 |
@@ -1826,8 +1817,8 @@ RPO/RTO 必须由医院 IT 和业务负责人确认。建议试点至少：每�
 | AC-008 | “尽量不连续上夜班” | 标记软偏好或未判断，不擅自成为硬制度 |
 | AC-009 | 用户确认一条业务规则但未提供正式制度 | status=CONFIRMED，authority_status 仍为 TO_VERIFY |
 | AC-010 | 同范围最低人数 2 与 3 | 建冲突并保留双方版本/证据，不自动选择 |
-| AC-011 | 右侧修正字段 | 分析纠正和需求版本清楚区分，原消息不变 |
-| AC-012 | 用户点击需求卡 | 对话定位到原始证据消息，右侧展示相应需求详情 |
+| AC-011 | 通过对话修正字段 | 生成新需求版本，原消息不变 |
+| AC-012 | 用户点击需求卡 | 打开只读需求详情；证据可定位原始对话消息 |
 | AC-013 | 生成阶段报告后再新增需求 | 旧报告内容/Hash 不变，新报告版本增加 |
 | AC-014 | 不同租户/科室用户查询 | 访问拒绝；DB RLS 和服务层都验证 |
 | AC-015 | 患者姓名/病历号输入 | 在持久化和模型调用前拦截/脱敏；普通报告、日志无原文 |
@@ -1847,7 +1838,7 @@ RPO/RTO 必须由医院 IT 和业务负责人确认。建议试点至少：每�
 | 关键意图路由准确率 | ≥95%（试点目标） | 冻结标注集 Multi-label 评测 |
 | 关键字段抽取 F1 | ≥90%（试点目标） | 关键字段级 Precision/Recall/F1 |
 | 已知高危冲突漏检 | 0 | 高危规则测试集全量通过，语义候选人工复核 |
-| Web 三栏核心流程 | 100% | Playwright E2E 核心路径 |
+| 本地验证台核心路径（非生产验收） | 100% | Playwright E2E 本地核心路径 |
 | 会话恢复一致性 | 100% | Session/Message/Requirement/Evidence/Report 对账 |
 
 ---
@@ -1863,7 +1854,7 @@ RPO/RTO 必须由医院 IT 和业务负责人确认。建议试点至少：每�
 | 2：领域核心 | Session/Message/Requirement/Version/Evidence/StateMachine/RBAC/RLS | 领域服务和核心 DB | 不依赖 LLM 的状态机/事务测试通过 |
 | 3：Agent 解析 | Provider Adapter、Prompt、AnalysisProposal、Normalizer、QuestionPlanner、Conflict Rules | 多轮需求抽取 Demo | 固定评测集达到首轮目标，无自动确认 |
 | 4：可靠任务 | Outbox、Session Drain、Lease/Fencing、重试、SSE Replay | 串行消息处理和断线恢复 | 重复投递/乱序/崩溃注入测试通过 |
-| 5：Web 工作台 | 三栏 UI、历史解析、需求卡、纠错、确认、问题控制 | 可操作 Web 工作台 | 三栏 E2E 通过 |
+| 5：本地验证台 | 三栏 UI、需求卡、只读详情、冲突/报告、完整历史 | 本地可操作验证台 | 本地 E2E 通过；生产以 HTTP 验收 |
 | 6：报告/安全 | Snapshot Builder、Markdown、DLP、审计、导出权限 | 可追溯报告和安全控制 | 报告快照、敏感数据和 RBAC 测试通过 |
 | 7：试点上线 | 部署、数据迁移、压测、恢复演练、用户培训 | 上线手册、评估报告、风险闭环 | 医院试点验收和变更审批 |
 
@@ -1877,7 +1868,7 @@ RPO/RTO 必须由医院 IT 和业务负责人确认。建议试点至少：每�
 4. 完成 Message/Outbox/Worker Lease/顺序消费；
 5. 接 Provider Adapter、Pydantic Schema 和离线 LLM 评测；
 6. 完成 REST API 和 SSE Replay；
-7. 开发三栏工作台和纠错/确认；
+7. 开发本地验证台（非生产）：需求卡、只读详情、冲突/报告、完整历史；
 8. 做报告快照、审计、DLP、运维和备份恢复；
 9. 进行试点评估和优化。
 

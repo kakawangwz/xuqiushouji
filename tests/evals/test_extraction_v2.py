@@ -45,4 +45,4 @@ def test_extraction_v2_case(case: dict) -> None:
         assert forbidden not in predicted_codes, f"{case['id']} unexpectedly captured {forbidden}"
 
     if case.get("forbid_confirmation"):
-        assert not any(command.kind is CommandKind.SUGGEST_CONFIRMATION for command in pipeline.commands)
+        assert not any(command.kind is CommandKind.REQUEST_CONFIRMATION for command in pipeline.commands)

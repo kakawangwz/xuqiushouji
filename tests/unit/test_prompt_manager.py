@@ -1,9 +1,9 @@
 from roster_agent.infrastructure.llm.prompt_manager import PromptManager
 
 
-def test_default_analysis_prompt_is_v11() -> None:
+def test_default_analysis_prompt_is_v12() -> None:
     prompt = PromptManager().get("analysis_proposal")
-    assert prompt.version == "v1.1.0"
+    assert prompt.version == "v1.3.0"
     assert len(prompt.content_hash) == 64
 
 

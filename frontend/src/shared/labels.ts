@@ -108,3 +108,57 @@ export const DIMENSION_LABELS: Record<string, string> = {
 export function dimensionLabel(code: string): string {
   return DIMENSION_LABELS[code] ?? code;
 }
+
+export const INTENT_LABELS: Record<string, string> = {
+  ADD_REQUIREMENT: "新增需求",
+  MODIFY_REQUIREMENT: "修改需求",
+  WITHDRAW_REQUIREMENT: "撤回需求",
+  CONFIRM_REQUIREMENT: "确认需求",
+  DEFER: "延后",
+  SKIP: "跳过",
+  LISTEN: "静默倾听",
+  RESUME: "恢复",
+  REPORT: "生成报告",
+  CLOSE_SESSION: "结束会话",
+  ASK_QUESTION: "提问",
+  OFF_TOPIC: "跑题",
+  OUT_OF_SCOPE: "范围外",
+  SENSITIVE_PRIVACY: "敏感隐私",
+  ANSWER: "回答",
+  PRODUCT_HELP: "产品帮助",
+  PAUSE_LISTEN: "暂停倾听",
+  ASK_CLARIFICATION: "请求澄清",
+  REORDER: "重排",
+};
+
+export function intentLabel(code: string | null): string {
+  if (!code) return "—";
+  return INTENT_LABELS[code] ?? code;
+}
+
+export const FIELD_STATUS_LABELS: Record<string, string> = {
+  RECORDED: "已记录",
+  TO_CLARIFY: "待澄清",
+  TO_CONFIRM: "待确认",
+  CONFIRMED: "已确认",
+  FOLLOW_UP: "待跟进",
+  CONFLICT: "冲突",
+  DEFERRED: "已延后",
+  SKIPPED: "已跳过",
+  NOT_APPLICABLE: "不适用",
+  WITHDRAWN: "已撤回",
+};
+
+export const CONFIDENCE_LABELS: Record<string, string> = {
+  HIGH: "高",
+  MEDIUM: "中",
+  LOW: "低",
+};
+
+export function fieldStatusLabel(value: string): string {
+  return FIELD_STATUS_LABELS[value] ?? value;
+}
+
+export function confidenceLabel(value: string): string {
+  return CONFIDENCE_LABELS[value] ?? value;
+}

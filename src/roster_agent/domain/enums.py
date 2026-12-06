@@ -158,6 +158,8 @@ class ConfirmationMethod(StrEnum):
     WEB_BUTTON = "WEB_BUTTON"
     EXPLICIT_TEXT = "EXPLICIT_TEXT"
     REVIEW_WORKFLOW = "REVIEW_WORKFLOW"
+    #: User directly stated a PAIN_POINT/GOAL; no separate click was required.
+    USER_STATEMENT = "USER_STATEMENT"
 
 
 class PriorityStatus(StrEnum):
@@ -317,7 +319,12 @@ DIMENSION_LABELS_ZH: dict[DimensionCode, str] = {
 
 
 class Intent(StrEnum):
-    """Canonical intent names (schema + code).  Aliases are NOT accepted."""
+    """Canonical intent names (schema + code).  Aliases are NOT accepted.
+
+    The 14 ``ROUTE_INTENTS`` are the only values a new model proposal may use.
+    Deprecated values remain readable for historical analyses; they are rejected
+    by ``AnalysisProposal`` and normalized for display/routing.
+    """
 
     ANSWER = "ANSWER"
     ASK_CLARIFICATION = "ASK_CLARIFICATION"
@@ -328,13 +335,70 @@ class Intent(StrEnum):
     DEFER = "DEFER"
     REORDER = "REORDER"
     PAUSE_LISTEN = "PAUSE_LISTEN"
+    LISTEN = "LISTEN"
     RESUME = "RESUME"
     REPORT = "REPORT"
+    CLOSE_SESSION = "CLOSE_SESSION"
     OFF_TOPIC = "OFF_TOPIC"
     SENSITIVE_PRIVACY = "SENSITIVE_PRIVACY"
     OUT_OF_SCOPE = "OUT_OF_SCOPE"
     PRODUCT_HELP = "PRODUCT_HELP"
+    ASK_QUESTION = "ASK_QUESTION"
     CONFIRM_REQUIREMENT = "CONFIRM_REQUIREMENT"
+
+
+#: The 14 route intents a new analysis proposal may emit.
+ROUTE_INTENTS: frozenset[Intent] = frozenset(
+    {
+        Intent.ADD_REQUIREMENT,
+        Intent.MODIFY_REQUIREMENT,
+        Intent.WITHDRAW_REQUIREMENT,
+        Intent.CONFIRM_REQUIREMENT,
+        Intent.DEFER,
+        Intent.SKIP,
+        Intent.LISTEN,
+        Intent.RESUME,
+        Intent.REPORT,
+        Intent.CLOSE_SESSION,
+        Intent.ASK_QUESTION,
+        Intent.OFF_TOPIC,
+        Intent.OUT_OF_SCOPE,
+        Intent.SENSITIVE_PRIVACY,
+    }
+)
+
+#: Legacy values kept for reading historical analyses only.
+DEPRECATED_INTENTS: frozenset[Intent] = frozenset(
+    {
+        Intent.ANSWER,
+        Intent.ASK_CLARIFICATION,
+        Intent.PRODUCT_HELP,
+        Intent.PAUSE_LISTEN,
+        Intent.REORDER,
+    }
+)
+
+
+def normalize_intent(intent: Intent) -> Intent:
+    """Map a legacy intent to its closest route intent for display/routing.
+
+    ``REORDER`` has no chat route and is returned unchanged; callers that route
+    it should treat it as a no-op.  New proposals never contain legacy values.
+    """
+    return {
+        Intent.ANSWER: Intent.ADD_REQUIREMENT,
+        Intent.ASK_CLARIFICATION: Intent.ASK_QUESTION,
+        Intent.PRODUCT_HELP: Intent.ASK_QUESTION,
+        Intent.PAUSE_LISTEN: Intent.LISTEN,
+    }.get(intent, intent)
+
+
+class ConfirmationDecision(StrEnum):
+    """Explicit answer to a pending confirmation/withdrawal question."""
+
+    CONFIRM = "CONFIRM"
+    REJECT = "REJECT"
+    UNCLEAR = "UNCLEAR"
 
 
 class SessionControlCommand(StrEnum):
@@ -405,3 +469,5 @@ class ReasonCode(StrEnum):
     REOPENED = "REOPENED"
     REORDERED = "REORDERED"
     SUPERSEDED = "SUPERSEDED"
+    USER_STATED = "USER_STATED"
+    USER_REJECTED_CHANGE = "USER_REJECTED_CHANGE"

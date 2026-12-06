@@ -18,12 +18,13 @@ from starlette.middleware.base import BaseHTTPMiddleware
 
 from apps.api.routers import (
     admin,
-    analyses,
     auth,
     conflicts,
+    dev_auth,
     events,
     follow_ups,
     health,
+    intent_inspection,
     messages,
     question_plans,
     reports,
@@ -112,7 +113,7 @@ def create_app() -> FastAPI:
         templates.router,
         sessions.router,
         messages.router,
-        analyses.router,
+        intent_inspection.router,
         requirements.router,
         question_plans.router,
         conflicts.router,
@@ -122,6 +123,13 @@ def create_app() -> FastAPI:
         admin.router,
     ):
         app.include_router(router, prefix=api_prefix)
+    if settings.dev_auto_login_allowed:
+        app.include_router(dev_auth.router, prefix=api_prefix)
+    logger.info(
+        "api.dev_auto_login",
+        enabled=settings.dev_auto_login_allowed,
+        default_subject=settings.dev_auto_login_default_subject,
+    )
     return app
 
 

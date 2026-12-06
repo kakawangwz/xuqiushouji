@@ -48,7 +48,7 @@
     {
       "id": "EV-06-MULTI-INTENT",
       "message": "先别问了，我想想。另外普通病区夜班从 2 个改成 3 个，报表先放后面。",
-      "primary_intent": "PAUSE_LISTEN",
+      "primary_intent": "LISTEN",
       "expected_fields": [
         {"field_code": "minimum_staff", "normalized_value": 3}
       ]

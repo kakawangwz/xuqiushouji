@@ -19,7 +19,7 @@ from typing import Any
 from roster_agent.application.dto.analysis_proposal import AnalysisProposal, proposal_from_json
 from roster_agent.application.services.normalizer import NormalizedField, Normalizer
 from roster_agent.domain.catalog import FieldCatalog, get_catalog
-from roster_agent.domain.enums import DimensionCode, Intent
+from roster_agent.domain.enums import ConfirmationDecision, DimensionCode, Intent
 from roster_agent.domain.errors import DomainError, EvidenceRequired
 from roster_agent.domain.text import ensure_span_matches, locate_span
 
@@ -29,11 +29,13 @@ _MAX_FIELDS_PER_DIMENSION = 20
 class CommandKind(StrEnum):
     CAPTURE_FIELDS = "CAPTURE_FIELDS"
     DEFER_DIMENSION = "DEFER_DIMENSION"
-    PAUSE_LISTEN = "PAUSE_LISTEN"
+    SKIP_CURRENT = "SKIP_CURRENT"
+    LISTEN = "LISTEN"
+    RESUME = "RESUME"
     REQUEST_REPORT = "REQUEST_REPORT"
-    SUGGEST_CONFIRMATION = "SUGGEST_CONFIRMATION"
-    SUGGEST_WITHDRAWAL = "SUGGEST_WITHDRAWAL"
-    NO_REQUIREMENT = "NO_REQUIREMENT"
+    CLOSE_SESSION = "CLOSE_SESSION"
+    REQUEST_CONFIRMATION = "REQUEST_CONFIRMATION"
+    REQUEST_WITHDRAWAL = "REQUEST_WITHDRAWAL"
 
 
 @dataclass(frozen=True, slots=True)
@@ -46,6 +48,8 @@ class DomainCommand:
     #: Requirement display numbers named by the proposal.  Only a MODIFY
     #: command may use them; the service resolves them inside the session.
     target_display_nos: tuple[str, ...] = ()
+    #: Explicit answer to a pending confirmation/withdrawal question.
+    confirmation_decision: ConfirmationDecision | None = None
 
 
 @dataclass(slots=True)
@@ -120,101 +124,108 @@ class ActionResolver:
     """Deterministic mapping from a validated proposal to server commands."""
 
     def resolve(self, proposal: AnalysisProposal, fields: list[NormalizedField]) -> list[DomainCommand]:
-        commands: list[DomainCommand] = []
+        intents = set(proposal.all_intents())
+        if Intent.SENSITIVE_PRIVACY in intents:
+            # Privacy wins over every other intent and never writes a requirement.
+            return []
+
         grouped: dict[DimensionCode, list[NormalizedField]] = defaultdict(list)
         for item in fields:
             grouped[DimensionCode(item.dimension)].append(item)
 
-        intents = set(proposal.all_intents())
-        if Intent.SENSITIVE_PRIVACY in intents:
-            commands.append(
-                DomainCommand(
-                    kind=CommandKind.NO_REQUIREMENT,
-                    reason="SENSITIVE_PRIVACY",
-                    intent=Intent.SENSITIVE_PRIVACY,
-                )
+        captures: list[DomainCommand] = []
+        substantive = bool(
+            intents
+            & {
+                Intent.ADD_REQUIREMENT,
+                Intent.MODIFY_REQUIREMENT,
+            }
+        )
+        pure_non_substantive = (
+            bool(
+                intents
+                & {
+                    Intent.OFF_TOPIC,
+                    Intent.OUT_OF_SCOPE,
+                    Intent.ASK_QUESTION,
+                    Intent.ASK_CLARIFICATION,
+                    Intent.PRODUCT_HELP,
+                }
             )
-            return commands
-        if Intent.OUT_OF_SCOPE in intents:
-            commands.append(
-                DomainCommand(
-                    kind=CommandKind.NO_REQUIREMENT,
-                    reason="OUT_OF_SCOPE",
-                    intent=Intent.OUT_OF_SCOPE,
-                )
-            )
-        if Intent.OFF_TOPIC in intents:
-            commands.append(
-                DomainCommand(
-                    kind=CommandKind.NO_REQUIREMENT,
-                    reason="OFF_TOPIC",
-                    intent=Intent.OFF_TOPIC,
-                )
-            )
-        if Intent.PRODUCT_HELP in intents:
-            commands.append(
-                DomainCommand(
-                    kind=CommandKind.NO_REQUIREMENT,
-                    reason="PRODUCT_HELP",
-                    intent=Intent.PRODUCT_HELP,
-                )
-            )
-        if Intent.PAUSE_LISTEN in intents:
-            commands.append(DomainCommand(kind=CommandKind.PAUSE_LISTEN, intent=Intent.PAUSE_LISTEN))
-        if Intent.REPORT in intents:
-            commands.append(
-                DomainCommand(
-                    kind=CommandKind.REQUEST_REPORT,
-                    intent=Intent.REPORT,
-                    reason="REPORT_INTENT_SUGGESTION_ONLY",
-                )
-            )
-        if Intent.DEFER in intents:
-            dimension = self._deferred_dimension(proposal, fields)
-            commands.append(
-                DomainCommand(kind=CommandKind.DEFER_DIMENSION, dimension=dimension, intent=Intent.DEFER)
-            )
-        if Intent.CONFIRM_REQUIREMENT in intents:
-            # Explicit confirmation must come from the dedicated endpoint; the
-            # model may only surface the suggestion in the right-hand panel.
-            commands.append(
-                DomainCommand(kind=CommandKind.SUGGEST_CONFIRMATION, intent=Intent.CONFIRM_REQUIREMENT)
-            )
-        if Intent.WITHDRAW_REQUIREMENT in intents:
-            commands.append(
-                DomainCommand(
-                    kind=CommandKind.SUGGEST_WITHDRAWAL,
-                    intent=Intent.WITHDRAW_REQUIREMENT,
-                    reason="REQUIRES_EXPLICIT_ENDPOINT",
-                )
-            )
+            and not substantive
+        )
         references = tuple(
             dict.fromkeys(reference.display_no for reference in proposal.requirement_references)
         )
-        for dimension, items in grouped.items():
-            if not items:
-                continue
-            is_modify = Intent.MODIFY_REQUIREMENT in intents
-            commands.append(
+        if not pure_non_substantive:
+            for dimension, items in grouped.items():
+                if not items:
+                    continue
+                is_modify = Intent.MODIFY_REQUIREMENT in intents
+                captures.append(
+                    DomainCommand(
+                        kind=CommandKind.CAPTURE_FIELDS,
+                        dimension=dimension,
+                        fields=tuple(items),
+                        intent=Intent.MODIFY_REQUIREMENT if is_modify else Intent.ADD_REQUIREMENT,
+                        # References only constrain a modification; an additive
+                        # capture must never overwrite a referenced requirement.
+                        target_display_nos=references if is_modify else (),
+                    )
+                )
+
+        controls: list[DomainCommand] = []
+        if Intent.LISTEN in intents or Intent.PAUSE_LISTEN in intents:
+            controls.append(DomainCommand(kind=CommandKind.LISTEN, intent=Intent.LISTEN))
+        if Intent.RESUME in intents:
+            controls.append(DomainCommand(kind=CommandKind.RESUME, intent=Intent.RESUME))
+        if Intent.REPORT in intents:
+            controls.append(
                 DomainCommand(
-                    kind=CommandKind.CAPTURE_FIELDS,
-                    dimension=dimension,
-                    fields=tuple(items),
-                    intent=Intent.MODIFY_REQUIREMENT if is_modify else Intent.ADD_REQUIREMENT,
-                    # References only constrain a modification; an additive
-                    # capture must never overwrite a referenced requirement.
-                    target_display_nos=references if is_modify else (),
+                    kind=CommandKind.REQUEST_REPORT,
+                    intent=Intent.REPORT,
+                    reason="USER_REQUESTED_REPORT",
                 )
             )
-        return commands
+        if Intent.CLOSE_SESSION in intents:
+            controls.append(DomainCommand(kind=CommandKind.CLOSE_SESSION, intent=Intent.CLOSE_SESSION))
+        if Intent.DEFER in intents:
+            controls.append(
+                DomainCommand(
+                    kind=CommandKind.DEFER_DIMENSION,
+                    dimension=self._deferred_dimension(proposal, fields),
+                    intent=Intent.DEFER,
+                )
+            )
+        if Intent.SKIP in intents:
+            controls.append(DomainCommand(kind=CommandKind.SKIP_CURRENT, intent=Intent.SKIP))
+        if Intent.CONFIRM_REQUIREMENT in intents:
+            controls.append(
+                DomainCommand(
+                    kind=CommandKind.REQUEST_CONFIRMATION,
+                    intent=Intent.CONFIRM_REQUIREMENT,
+                    confirmation_decision=proposal.confirmation_decision,
+                )
+            )
+        if Intent.WITHDRAW_REQUIREMENT in intents:
+            controls.append(
+                DomainCommand(
+                    kind=CommandKind.REQUEST_WITHDRAWAL,
+                    intent=Intent.WITHDRAW_REQUIREMENT,
+                    confirmation_decision=proposal.confirmation_decision,
+                )
+            )
+        return [*captures, *controls]
 
     @staticmethod
-    def _deferred_dimension(proposal: AnalysisProposal, fields: list[NormalizedField]) -> DimensionCode:
+    def _deferred_dimension(
+        proposal: AnalysisProposal, fields: list[NormalizedField]
+    ) -> DimensionCode | None:
         for ambiguity in proposal.ambiguities:
             return ambiguity.dimension
         if fields:
             return DimensionCode(fields[0].dimension)
-        return DimensionCode.REPORTS_METRICS
+        return None
 
 
 def run_pipeline(

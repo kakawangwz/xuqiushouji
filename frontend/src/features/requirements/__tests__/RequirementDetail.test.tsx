@@ -8,19 +8,7 @@ const { getRequirement } = vi.hoisted(() => ({ getRequirement: vi.fn() }));
 vi.mock("../../../shared/api/client", () => ({
   api: {
     getRequirement,
-    confirmRequirement: vi.fn(),
-    withdrawRequirement: vi.fn(),
-    statusCommand: vi.fn(),
-    patchRequirement: vi.fn(),
-    verifyAuthority: vi.fn(),
   },
-  ApiError: class ApiError extends Error {
-    code?: string;
-  },
-}));
-
-vi.mock("../../../shared/auth/AuthProvider", () => ({
-  useAuth: () => ({ hasRole: () => false }),
 }));
 
 const detail = {
@@ -95,5 +83,8 @@ describe("RequirementDetailDrawer field display", () => {
     expect(
       screen.getByText("范围：组织单元：普通病区 / 班次：夜班"),
     ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "确认该版本" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "编辑" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "撤回" })).not.toBeInTheDocument();
   });
 });

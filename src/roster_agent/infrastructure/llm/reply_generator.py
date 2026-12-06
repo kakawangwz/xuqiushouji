@@ -22,7 +22,10 @@ class LlmAssistantReplyGenerator:
         self.prompt_manager = prompt_manager
 
     def generate(self, request: AssistantReplyGenerationRequest) -> ReplyGenerationResult:
-        prompt = self.prompt_manager.get("assistant_reply")
+        prompt_code = (
+            "redirect_reply" if request.reply_mode in {"REDIRECT", "ASK_QUESTION"} else "assistant_reply"
+        )
+        prompt = self.prompt_manager.get(prompt_code)
         started = time.perf_counter()
         llm_request = LLMRequest(
             system_prompt=prompt.system_prompt,

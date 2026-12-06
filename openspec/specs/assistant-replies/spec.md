@@ -26,20 +26,27 @@
 
 ### Requirement: One main question per reply
 
-系统 SHALL 保证每条 LLM 生成的助手回复最多包含一个主要问题，且该问题必须是本轮问题计划选中的主问题或同一问题的自然改写。系统 MUST NOT 在回复中追加计划外的新问题。回复文本 MUST 只包含一个问号字符（`？` 或 `?`）；当本轮存在主问题时，该问号 MUST 用于主问题；用于确认理解的句子 MUST 使用陈述句，不得使用问号。
+系统 SHALL 保证每条助手回复围绕本轮问题计划选中的主问题（或差异问题）展开。回复可以包含同一主问题的多个问句、备选问法或子问句（例如“您希望按 A 处理？还是 B？”），系统 MUST NOT 限制问号字符数量。用于确认理解的句子 MUST 为陈述句。系统 MUST NOT 在回复中追加 related 小问题或任何计划外的新问题。
 
 #### Scenario: Reply keeps one main question
 
 - **GIVEN** 问题计划为本轮选中一个主问题 Q
 - **WHEN** LLM 生成回复并通过服务端校验
-- **THEN** 回复只包含一个问号字符，且该问句对应 Q 或 Q 的自然改写
-- **AND** 回复不得追加第二个计划外问题
+- **THEN** 回复围绕 Q 或其自然改写展开
+- **AND** 回复不得追加计划外的新问题
+
+#### Scenario: Multiple question marks within the main question are allowed
+
+- **GIVEN** 本轮主问题 Q 可以用备选方式表达
+- **WHEN** LLM 回复“您希望按 A 处理？还是 B？”
+- **THEN** 服务端接受该回复
+- **AND** `used_question_id` 仍等于 Q
 
 #### Scenario: Selected question with multiple interrogatives is compressed
 
 - **GIVEN** 本轮主问题文本本身包含多个问句（例如同时询问问题与范围）
 - **WHEN** LLM 生成回复并通过服务端校验
-- **THEN** 回复将主问题压缩为一个问句
+- **THEN** 回复可以保留同一主问题的多个问句/备选，也可以压缩为一个问句
 - **AND** `used_question_id` 仍等于该主问题 id
 
 #### Scenario: Confirmation statement has no question mark
@@ -47,11 +54,17 @@
 - **GIVEN** LLM 需要在提问前确认本轮理解到的内容
 - **WHEN** 服务端校验回复
 - **THEN** 确认句为陈述句，不包含问号
-- **AND** 只有主问题可以使用问号
+- **AND** 问句只用于主问题或其备选表达
+
+#### Scenario: Related small questions are not produced
+
+- **GIVEN** 问题计划存在同维度的候选小问题
+- **WHEN** 系统生成回复
+- **THEN** 回复只围绕主问题，不附带任何“补充”小问题
 
 #### Scenario: Invalid question shape falls back
 
-- **GIVEN** LLM 回复包含多个问号或引入计划外问题
+- **GIVEN** LLM 回复的 `used_question_id` 与选中主问题不一致，或没有主问题时非空
 - **WHEN** 服务端校验回复
 - **THEN** 系统拒绝该回复并改用确定性模板回复
 - **AND** 消息处理仍正常完成
@@ -75,19 +88,28 @@
 
 ### Requirement: Deterministic safety replies remain unchanged
 
-系统 SHALL 继续使用现有确定性策略生成跑题、越界和隐私安全回复。这些回复 MUST NOT 改由 LLM 生成，也不得因本变更改变其触发条件或文案含义。
+系统 SHALL 对 `SENSITIVE_PRIVACY` 继续使用现有确定性策略，MUST NOT 改由 LLM 生成。`OFF_TOPIC`、`OUT_OF_SCOPE` 与 `ASK_QUESTION` 的回复由 `reply-routing` capability 处理，并 MUST 在 LLM 失败、校验失败或 DLP 阻断时回退到本要求中的确定性话术。当会话处于 LISTENING 或 PAUSED 时，本要求 MUST NOT 产生任何 assistant 消息；静默抑制优先于安全话术。
 
 #### Scenario: Off-topic reply stays deterministic
 
-- **GIVEN** 本轮意图包含 OFF_TOPIC
+- **GIVEN** 本轮意图包含 OFF_TOPIC，redirect LLM 失败、校验不通过或 DLP 阻断
 - **WHEN** 系统生成助手回复
-- **THEN** 返回现有跑题固定回复，不调用 LLM 生成该文本
+- **THEN** 返回现有跑题固定回复，不重试 LLM
+- **AND** 回复仍包含拉回问题（可含备选问法）
 
 #### Scenario: Scope and privacy replies stay deterministic
 
 - **GIVEN** 本轮意图包含 OUT_OF_SCOPE 或 SENSITIVE_PRIVACY
-- **WHEN** 系统生成助手回复
-- **THEN** 返回现有越界或隐私固定回复，不调用 LLM 生成该文本
+- **WHEN** redirect LLM 失败、校验不通过，或意图为 SENSITIVE_PRIVACY
+- **THEN** OUT_OF_SCOPE 返回现有越界固定回复并保留拉回问题
+- **AND** SENSITIVE_PRIVACY 返回现有隐私固定回复，不调用回复 LLM
+
+#### Scenario: Listening suppresses safety replies
+
+- **GIVEN** 会话处于 LISTENING 且本轮意图包含 OFF_TOPIC、OUT_OF_SCOPE、SENSITIVE_PRIVACY 或 ASK_QUESTION
+- **WHEN** 系统完成本轮解析
+- **THEN** 系统不创建 assistant 消息
+- **AND** 分析结果、风险标记与审计仍被记录
 
 ### Requirement: Retry and template fallback
 
@@ -222,7 +244,7 @@
 
 ### Requirement: Missing-field follow-up replies
 
-当问题计划为本轮提供非空 `missing_fields` 时，助手回复 SHALL 只追问排序第一的缺失字段，不得重复完整主问题或一次追问多个字段。`used_question_id` MUST 等于当前主问题 id；回复 MUST 只包含一个问号，确认句 MUST 为陈述句。LLM 失败回退时，确定性模板 SHALL 同样针对第一个缺失字段提问。
+当问题计划为本轮提供非空 `missing_fields` 时，助手回复 SHALL 只追问排序第一的缺失字段，不得重复完整主问题或一次追问多个字段。`used_question_id` MUST 等于当前主问题 id；确认句 MUST 为陈述句。回复可以包含同一缺失字段的多个问句/备选，不限制问号数量。LLM 失败回退时，确定性模板 SHALL 同样针对第一个缺失字段提问。
 
 #### Scenario: LLM asks the first missing field
 
@@ -230,7 +252,6 @@
 - **WHEN** LLM 生成回复并通过校验
 - **THEN** 回复只询问 `effective_period`
 - **AND** `used_question_id` 为 `Q-GOAL`
-- **AND** 回复只包含一个问号
 
 #### Scenario: Fallback asks the first missing field
 
@@ -248,7 +269,151 @@
 
 #### Scenario: Multi-question follow-up is rejected
 
-- **GIVEN** LLM 的 follow-up 回复包含多个问号或追问多个缺失字段
+- **GIVEN** LLM 的 follow-up 回复未追问排序第一的缺失字段
 - **WHEN** 服务端校验回复
 - **THEN** 系统拒绝该回复并回退确定性模板
 - **AND** 消息处理仍正常完成
+
+### Requirement: No assistant reply in LISTENING or PAUSED
+
+系统 SHALL 在会话处于 LISTENING 或 PAUSED，或本轮意图包含 `LISTEN` 时，不创建任何 assistant 消息。该抑制 MUST 在安全话术、产品帮助与模板回退之前生效；系统仍 MUST 解析、抽取并记录用户主动发送的内容。`REPORT`、`RESUME` 等显式退出静默的控制动作不受此限：先退出 LISTENING，再按正常回复规则处理。
+
+#### Scenario: Listening suppresses all replies
+
+- **GIVEN** 会话处于 LISTENING
+- **WHEN** 用户发送一条业务消息或任意安全/帮助消息
+- **THEN** 系统完成解析与记录
+- **AND** 不创建 assistant 消息
+
+#### Scenario: Listen intent suppresses the current turn
+
+- **GIVEN** 会话处于 COLLECTING
+- **WHEN** 用户发送“先别问了，我想想”并同时补充业务信息
+- **THEN** 会话进入 LISTENING
+- **AND** 本轮补充的业务信息仍被记录
+- **AND** 本轮不创建 assistant 消息
+
+#### Scenario: Paused suppresses all replies
+
+- **GIVEN** 会话处于 PAUSED
+- **WHEN** 系统处理任何消息
+- **THEN** 不创建 assistant 消息
+- **AND** 只有 HTTP 控制 API 可以恢复或关闭会话
+
+### Requirement: Discrepancy question replaces the planned question
+
+当本轮存在差异更新时，系统 SHALL 不选择问题计划主问题，而是围绕差异问题提问：“之前 X，现在 Y，按最新 Y 更新吗？”。回复可以包含同一差异问题的多个问句/备选；`used_question_id` MUST 为空；问题计划节点 MUST NOT 被标记为 `ASKED`。该差异问题不得与计划主问题同时出现。
+
+#### Scenario: Discrepancy question is the only question
+
+- **GIVEN** 本轮检测到同一需求同字段的新旧值不同
+- **WHEN** 系统生成回复
+- **THEN** 回复围绕是否按最新值更新
+- **AND** 所有问句都属于同一差异问题
+- **AND** 不提出问题计划主问题
+
+#### Scenario: Planned question is not marked asked
+
+- **GIVEN** 本轮存在差异且问题计划选中主问题 Q
+- **WHEN** 回复持久化
+- **THEN** `used_question_id` 为空
+- **AND** Q 保持本轮开始前的状态
+
+#### Scenario: Confirm or reject moves the next turn
+
+- **GIVEN** 上一轮提出了差异问题
+- **WHEN** 用户下一轮回复“按最新”或“不，按之前的”
+- **THEN** 系统分别执行确认或回退
+- **AND** 本轮回复可以恢复正常的问题计划主问题
+
+### Requirement: Grounded state claims
+
+系统 SHALL 只允许助手回复在本轮真实执行了对应动作时使用“已确认”“已撤回”“已关闭”等状态词。动作结果 MUST 通过 `performed_actions` 传入回复上下文；未执行对应动作时，助手 MUST NOT 声称该状态。
+
+#### Scenario: Confirmed state is allowed after execution
+
+- **GIVEN** 本轮系统真实执行了需求确认
+- **WHEN** 系统生成回复
+- **THEN** `performed_actions` 包含确认动作
+- **AND** 回复可以使用“已确认”描述本次结果
+
+#### Scenario: Unperformed state claim is rejected
+
+- **GIVEN** 本轮没有执行任何确认或撤回动作
+- **WHEN** LLM 回复声称“已确认”或“已撤回”
+- **THEN** 服务端拒绝该回复并回退模板
+- **AND** 模板不使用未执行的状态词
+
+#### Scenario: Withdrawn state requires performed withdrawal
+
+- **GIVEN** 本轮真实执行了需求撤回
+- **WHEN** 系统生成回复
+- **THEN** `performed_actions` 包含撤回动作
+- **AND** 回复可以使用“已撤回”描述本次结果
+
+### Requirement: Bounded reply context
+
+系统 SHALL 只向回复模型提供本轮相关、可引用的上下文：本轮字段（含精确值）、第一个缺失字段、计划或差异问题、最多 5 条相关台账、用户消息。系统 MUST NOT 发送全量台账、无关需求标题、重复的 allowed-values 块或 related 小问题。
+
+#### Scenario: Only relevant ledger items are sent
+
+- **GIVEN** 会话有 40 条已确认需求和 30 条待处理需求
+- **WHEN** 系统生成回复上下文
+- **THEN** 只包含与本轮维度/目标需求相关的至多 5 条台账
+- **AND** 不包含无关需求标题
+
+#### Scenario: Duplicate values are omitted
+
+- **GIVEN** 本轮抽取了 `minimum_staff=3`
+- **WHEN** 系统生成回复上下文
+- **THEN** 该值只出现一次，并带有可用于逐字引用的精确字符串
+- **AND** 不存在单独的重复 allowed-values 列表
+
+#### Scenario: Related questions are not sent
+
+- **GIVEN** 问题计划存在同维度候选小问题
+- **WHEN** 系统生成回复上下文
+- **THEN** 上下文不包含 related 小问题文本
+- **AND** 模型只能看到本轮主问题或差异问题
+
+### Requirement: Structured missing-field declaration
+
+当本轮问题为 `PLANNED` 且存在非空 `missing_fields` 时，助手回复提案 SHALL 结构化声明本轮追问的缺失字段 code，且该 code MUST 等于排序第一的缺失字段。系统 MUST 以该结构化声明判断追问目标，不得要求用户可见文本逐字包含“目标摘要”等内部字段标签。声明缺失或指向错误字段时，系统 MUST 回退确定性模板。
+
+#### Scenario: Natural paraphrase with correct declaration passes
+
+- **GIVEN** 本轮主问题为 Q-GOAL，第一缺失字段为 `effective_period`
+- **WHEN** LLM 用自然语言追问该字段，并声明追问字段为 `effective_period`
+- **THEN** 回复通过校验并持久化
+- **AND** 不要求回复文本出现“有效期”或“目标摘要”等固定标签
+
+#### Scenario: Missing declaration falls back
+
+- **GIVEN** 本轮存在非空 `missing_fields`
+- **WHEN** LLM 回复没有声明追问字段
+- **THEN** 系统拒绝该回复并回退确定性模板
+- **AND** 消息处理仍正常完成
+
+#### Scenario: Wrong field declaration falls back
+
+- **GIVEN** 第一缺失字段为 `effective_period`
+- **WHEN** LLM 声明追问的是另一个字段
+- **THEN** 系统拒绝该回复并回退确定性模板
+
+### Requirement: Natural deterministic fallback wording
+
+确定性 fallback 回复 MUST NOT 暴露内部维度计数（如“已记录 N 个维度信息”）或原始字段 code；SHALL 使用面向用户的自然中文。fallback 仍 MUST 保持单问题/单缺失字段聚焦，并遵守 DLP 与状态断言限制。
+
+#### Scenario: Missing-field fallback hides internal labels
+
+- **GIVEN** LLM 失败且本轮存在缺失字段
+- **WHEN** 系统生成确定性 fallback
+- **THEN** 回复不包含“维度信息”或原始 `field_code`
+- **AND** 回复只追问一个缺失字段或一个计划问题
+
+#### Scenario: Fallback remains safe and deterministic
+
+- **GIVEN** LLM 失败且本轮为安全或产品帮助场景
+- **WHEN** 系统生成 fallback
+- **THEN** 回复仍使用对应确定性话术
+- **AND** 不声称未执行的状态变更

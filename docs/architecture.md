@@ -49,8 +49,8 @@ infrastructure/              SQLAlchemy models/repositories, auth, DLP, audit,
 8. `ConflictService` 确定性规则比对有效版本；`FollowUpService` 为制度敏感需求
    生成“缺制度依据”的待跟进项。
 9. `QuestionPlanService` 更新覆盖度、处理 DEFER；`AssistantReplyService` 生成
-   “一个主要问题 + 最多两个同维度小问题”（LISTENING 不自动追问）；LLM 失败或
-   校验不通过时回退 `ResponseComposer` 模板。
+   “围绕一个主问题，可含同一主问题的多个问句/备选，不附 related 小问题”
+   （LISTENING 严格不回复）；LLM 失败或校验不通过时回退 `ResponseComposer` 模板。
 10. 提交前校验 `fencing_token`，推进 `next_process_input_seq`，写
     `analysis.completed` / `agent.message.completed` 事件。
 11. 任一步失败：事务回滚；新事务写 `FAILED_FINAL`/`RETRY_WAIT` 与
@@ -74,7 +74,7 @@ infrastructure/              SQLAlchemy models/repositories, auth, DLP, audit,
 | 不变量 | 代码位置 |
 |---|---|
 | 三状态分离 | `domain/enums.py`、`db/models/requirement.py`、`presenters.py`、`Badges.tsx` |
-| 无自动确认 | `domain/requirement/transitions.py`（仅 `TO_CONFIRM→CONFIRMED`）、`RequirementService.confirm` |
+| 自动确认仅限 USER_STATEMENT | `domain/requirement/policies.py:allows_user_statement_confirmation`、`RequirementService.auto_confirm_user_statement`（仅 PAIN_POINT/GOAL、TO_CONFIRM、无歧义、非差异、用户本人）；仍只有 `TO_CONFIRM→CONFIRMED` |
 | 确认不改核验 | `domain/requirement/policies.py` |
 | 证据可定位 | `domain/text.py`、`EvidenceService`、`SchemaValidator` |
 | 版本只追加 | `RequirementService` 只插入 `RequirementVersion`，不更新历史 |
@@ -103,28 +103,82 @@ infrastructure/              SQLAlchemy models/repositories, auth, DLP, audit,
   下一轮只追问排序第一的缺失字段（required 优先）。同一节点最多连续追问 2 次；
   第二次追问后仍缺则置 `ENOUGH_INFO`、`partial=true` 并保留 `missing_fields`，
   随后问题计划前进。用户后续补充仍可清空缺失字段与 `partial`。
-- 追问轮次不把 related 问题标记为 `ASKED`；只有实际提出的主问题才推进该节点。
+- 追问轮次只推进实际提出的主问题；不再选择 related 小问题。
 - 问题计划 API 返回每个缺失字段的 code/中文标签、`partial` 与 `follow_up_asks`；
   前端展示“待补充”和“部分收集”。
 
 ## 8. 助手回复生成（assistant_reply）
 
-- substantive 助手回复由 `AssistantReplyService` 调用 LLM（prompt code
-  `assistant_reply`，版本 `v1.2.0`）；回复先确认理解，再给出本轮唯一主问题。
-- `reply_text` 全篇最多一个问号；确认句必须用陈述句；主问题原文含多个问句时，
-  模型必须压缩成一个问句。`AssistantReplyValidator` 仍按问号数量严格校验。
-- 存在待补充字段时，LLM 只追问排序第一的缺失字段，不重复完整主问题；
-  `ResponseComposer` 回退模板同样只问第一个缺失字段。
+- `ReplyPolicy` 选择回复模式：`NONE`（LISTENING/PAUSED/`LISTEN`）、
+  `SAFETY_FIXED`（`SENSITIVE_PRIVACY`）、`ASK_QUESTION_LLM`（概念/产品提问）、
+  `REDIRECT_LLM`（`OFF_TOPIC`/`OUT_OF_SCOPE`）、`SUBSTANTIVE_LLM`（其余）。
+  `NONE` 在 fallback/LLM 之前短路。
+- substantive 回复由 `AssistantReplyService` 调用 LLM（prompt code
+  `assistant_reply/v1.4.0`）；回复先确认理解，再围绕本轮主问题展开。
+- redirect/explain 使用 `redirect_reply/v1.1.0`：OFF_TOPIC 简短回应后拉回；
+  OUT_OF_SCOPE 先说明边界（不执行真实排班、审批发布或写生产系统，不承诺记录）
+  再拉回；ASK_QUESTION 解释概念/产品能力后拉回。连续跑题次数从最近分析派生，
+  阈值默认 2。
+- 回复允许同一主问题的多个问句/备选（如“A？还是 B？”），不再限制问号数量；
+  确认句必须用陈述句。`AssistantReplyValidator` 保留 `used_question_id`、
+  grounding、DLP 与状态断言校验，不做问号计数；substantive 回复的
+  `referenced_values` 必须出现在回复文本，文本中的 `REQ-编号` 必须来自允许台账。
+- redirect/explain 回复不引用业务字段值，`referenced_values` 保持空数组；
+  validator 不对该类回复做业务值 grounding 拒绝，但仍检查 DLP、禁止状态断言
+  与问题归属。
+- 存在待补充字段时，LLM 只追问排序第一的缺失字段，不重复完整主问题；回复提案
+  通过 `asked_missing_field` 声明追问字段 code，validator 校验该 code 而不是
+  要求文本逐字出现字段标签。`ResponseComposer` 回退模板同样只问第一个缺失字段，
+  且不输出“已记录 N 个维度信息”或原始字段 code。
 - 单次超时 10 秒，最多 2 次尝试；超时/瞬时错误重试一次；仍失败或校验不通过时
   回退 `ResponseComposer` 模板，消息仍可 `COMPLETED`。
-- 安全/控制类回复（跑题、越界、隐私）保持确定性话术；`PRODUCT_HELP` 使用确定性
-  产品能力介绍，不写入需求台账、不提出问题计划中的主问题；LISTENING/PAUSED
-  不自动追问。
+- `SENSITIVE_PRIVACY` 保持确定性话术；redirect/explain 失败回退固定话术；
+  LISTENING/PAUSED 不创建任何 assistant 消息。
 - 只有实际提出主问题的回复才把该问题节点标记为 `ASKED`；安全回复、产品帮助回复
   和空回复不改变问题计划状态。
+- 聊天控制：`SKIP`/`DEFER` 更新问题节点；`LISTEN`/`RESUME` 控制会话状态；
+  `REPORT` 创建阶段报告请求；`CLOSE_SESSION` 关闭会话且不产生回复。
+- 确认/撤回采用两步动作：第一轮写 `sessions.pending_action_json` 并询问，
+  第二轮读取 `confirmation_decision` 后才执行或取消。
+- 差异更新：同一需求同字段值变化时，追加版本但保持 `TO_CONFIRM`，pending action
+  记录 `DISCREPANCY`；回复问“之前 X，现在 Y，按最新 Y 更新吗？”。确认后
+  `CONFIRMED`；拒绝时追加回退版本（旧值），恢复差异前状态并记录
+  `USER_REJECTED_CHANGE`。
 - 回复文本在持久化前经 DLP 扫描；命中禁止类别回退模板，可脱敏类别保存脱敏文本。
 - `assistant_reply_enabled=false` 是 kill switch；无新增运行时依赖，LLM 调用仍在
-  Worker 内执行。reply 调用以 `assistant_reply/v1.2.0` 记录到 `llm_calls`。
+  Worker 内执行。reply 调用以 `assistant_reply/v1.5.0` 或 `redirect_reply/v1.1.0`
+  记录到 `llm_calls`。
+
+## 8.1 HTTP surface 与本地验证台
+
+- 生产交付是 HTTP-only 服务，不部署 Web UI。`frontend/` 只用于本地验证与演示。
+- `GET /messages/{id}/analysis` 为**只读**解析读取：返回最新解析与历史尝试（意图、
+  维度、抽取字段、歧义、风险、模型/prompt），用于右侧“本轮理解”面板。
+  `POST /analyses/{id}/corrections` 与 `POST /analyses/{id}/feedback` 仍不恢复；
+  `message_analyses`、`extracted_fields`、`analysis_corrections`、
+  `analysis_feedback` 表保留。
+- 本地验证台右侧包含“本轮理解 / 冲突 / 报告”；“本轮理解”默认跟随最新用户消息，
+  点击历史消息可固定，支持“回到最新”，切换会话时清空固定。面板只读，需求详情
+  只读，确认/编辑/撤回通过对话完成。
+- `GET /sessions/{id}/messages` 契约不变；前端用 `useInfiniteQuery` 读取
+  `next_cursor`，首次自动加载全部页，按 `message_order` 去重排序；SSE
+  `agent.message.completed` / `message.accepted` / `requirement.*` 后失效并重新
+  获取完整历史。
+- 本地 Web 使用 dev-only `POST /auth/dev-login`（仅 `APP_ENV=local|test` 且
+  `AUTH_MODE=local` 挂载）：不校验密码但签发与 `/auth/login` 相同的真实 JWT，
+  Principal/租户/RLS 不变；`GET /auth/dev-users` 返回 allowlist 演示账号。
+  生产/预发不注册该路由，`/auth/login` 与 OIDC 路径不变。
+
+## 8.2 报告生成与下载
+
+- 会话处于 `COLLECTING`、`CLARIFYING`、`REVIEWING` 或 `LISTENING` 时均可生成
+  阶段/最终/变更报告；成功写入快照后迁移到 `REPORT_READY`。已处于
+  `REPORT_READY` 的会话可继续生成新版本，不重复做状态迁移。
+- 报告请求异步执行；`GET /report-requests/{id}` 返回 `status` 与失败时的
+  `error_code`。前端轮询到 `FAILED` 显示错误码，等待窗口内未完成时提示
+  “报告仍在生成，请稍后刷新”，不把未完成当成成功或失败。
+- 报告列表、Markdown 预览和下载继续基于不可变 `report_snapshots`；失败请求
+  不产生可用快照，已有 `READY` 报告保持可读。
 
 ## 9. 验证与运维（2026-12-01）
 

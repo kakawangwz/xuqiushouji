@@ -1,18 +1,14 @@
 import { expect, test } from "@playwright/test";
+import { gotoApp } from "./auth";
 
 // US4: listening/pause/resume and deferring a planned question.
-const USERNAME = process.env.E2E_USERNAME ?? "wang.nurse";
-const PASSWORD = process.env.E2E_PASSWORD ?? "Pilot-Ward-2026!";
 
 test.describe("US4 dialogue controls", () => {
   test.skip(!process.env.E2E_RUN, "Set E2E_RUN=1 with a running backend to execute");
 
   test("listen, pause, resume and defer a question", async ({ page }) => {
-    await page.goto("/login");
-    await page.getByLabel("账号").fill(USERNAME);
-    await page.getByLabel("密码").fill(PASSWORD);
-    await page.getByRole("button", { name: /登\s*录/ }).click();
-    await expect(page.getByText("我的需求收集会话")).toBeVisible();
+    page.on("dialog", (dialog) => dialog.accept());
+    await gotoApp(page);
 
     await page.getByRole("button", { name: "新建会话" }).click();
     await page.getByLabel("会话标题").fill("E2E US4 对话控制");

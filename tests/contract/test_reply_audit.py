@@ -37,7 +37,7 @@ def test_reply_attempt_and_fallback_are_audited(api_client, requirement_factory,
         )
 
     assert calls, "reply attempts must be recorded in llm_calls"
-    assert all(row.prompt_version == "assistant_reply/v1.2.0" for row in calls)
+    assert all(row.prompt_version == "assistant_reply/v1.5.0" for row in calls)
     assert all(row.prompt_hash for row in calls)
     assert all(row.schema_version == "1.0" for row in calls)
     assert "reply.fallback" in audit_actions

@@ -10,6 +10,14 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 _DEV_SECRET_PREFIX = "dev-only"
 _MIN_LOCAL_SECRET_LENGTH = 32
+_DEFAULT_DEV_SUBJECTS = (
+    "wang.nurse",
+    "li.editor",
+    "zhao.policy",
+    "admin.tenant",
+    "admin.platform.one",
+    "admin.platform.two",
+)
 
 
 class Settings(BaseSettings):
@@ -46,6 +54,10 @@ class Settings(BaseSettings):
     oidc_jwks_url: str | None = None
     cookie_secure: bool = False
 
+    #: Local Web harness only: passwordless dev login and user switching.
+    dev_auto_login_default_subject: str = "wang.nurse"
+    dev_auto_login_subjects: list[str] = Field(default_factory=lambda: list(_DEFAULT_DEV_SUBJECTS))
+
     llm_provider: Literal["mock", "http"] = "mock"
     llm_http_endpoint: str | None = None
     llm_http_api_key: str | None = None
@@ -79,12 +91,31 @@ class Settings(BaseSettings):
             return [item.strip() for item in value.split(",") if item.strip()]
         return value
 
+    @field_validator("dev_auto_login_subjects", mode="before")
+    @classmethod
+    def _split_dev_subjects(cls, value: object) -> object:
+        if isinstance(value, str):
+            items = [item.strip() for item in value.split(",") if item.strip()]
+            return list(dict.fromkeys(items))
+        if isinstance(value, (list, tuple)):
+            items = [str(item).strip() for item in value if str(item).strip()]
+            return list(dict.fromkeys(items))
+        return value
+
     @property
     def is_production(self) -> bool:
         return self.app_env in {"staging", "production"}
 
+    @property
+    def dev_auto_login_allowed(self) -> bool:
+        return self.app_env in {"local", "test"} and self.auth_mode == "local"
+
     @model_validator(mode="after")
     def _validate_production_safety(self) -> Settings:
+        if not self.dev_auto_login_subjects:
+            raise ValueError("DEV_AUTO_LOGIN_SUBJECTS must contain at least one subject")
+        if self.dev_auto_login_default_subject not in self.dev_auto_login_subjects:
+            raise ValueError("DEV_AUTO_LOGIN_DEFAULT_SUBJECT must be present in DEV_AUTO_LOGIN_SUBJECTS")
         if self.auth_mode == "local":
             if len(self.local_auth_secret) < _MIN_LOCAL_SECRET_LENGTH:
                 raise ValueError(f"LOCAL_AUTH_SECRET must be at least {_MIN_LOCAL_SECRET_LENGTH} characters")

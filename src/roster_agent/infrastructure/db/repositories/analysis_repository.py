@@ -6,12 +6,7 @@ import uuid
 
 from sqlalchemy import select
 
-from roster_agent.infrastructure.db.models.analysis import (
-    AnalysisCorrection,
-    AnalysisFeedback,
-    ExtractedField,
-    MessageAnalysis,
-)
+from roster_agent.infrastructure.db.models.analysis import ExtractedField, MessageAnalysis
 from roster_agent.infrastructure.db.models.job import LlmCall
 from roster_agent.infrastructure.db.repositories.base import BaseRepository
 
@@ -71,27 +66,6 @@ class AnalysisRepository(BaseRepository[MessageAnalysis]):
             ExtractedField.tenant_id == tenant_id, ExtractedField.id == field_id
         )
         return self.session.execute(stmt).scalar_one_or_none()
-
-    def corrections_for(self, tenant_id: uuid.UUID, analysis_id: uuid.UUID) -> list[AnalysisCorrection]:
-        stmt = (
-            select(AnalysisCorrection)
-            .where(
-                AnalysisCorrection.tenant_id == tenant_id,
-                AnalysisCorrection.analysis_id == analysis_id,
-            )
-            .order_by(AnalysisCorrection.created_at)
-        )
-        return list(self.session.execute(stmt).scalars())
-
-    def add_correction(self, correction: AnalysisCorrection) -> AnalysisCorrection:
-        self.session.add(correction)
-        self.session.flush()
-        return correction
-
-    def add_feedback(self, feedback: AnalysisFeedback) -> AnalysisFeedback:
-        self.session.add(feedback)
-        self.session.flush()
-        return feedback
 
     def add_llm_call(self, row: LlmCall) -> LlmCall:
         """Operational metadata only: tokens/latency/prompt hash -- no message text."""

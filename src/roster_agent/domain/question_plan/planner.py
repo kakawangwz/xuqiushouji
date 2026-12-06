@@ -1,8 +1,8 @@
 """Deterministic next-question selection (FR-023~FR-027).
 
 Rules encoded:
-  * one main question per turn, at most two related small questions from the
-    same dimension or a direct dependency of the main question;
+  * one main question/topic per turn; replies may phrase it with several
+    alternatives, but the planner never selects related small questions;
   * dependencies must be satisfied before a node can be asked;
   * skipped/deferred questions are never asked again until explicitly reopened;
   * an open high-impact conflict outranks ordinary coverage questions.
@@ -65,7 +65,6 @@ class QuestionNodeView:
 @dataclass(frozen=True, slots=True)
 class QuestionSelection:
     main: QuestionNodeView
-    related: tuple[QuestionNodeView, ...] = ()
     missing_fields: tuple[str, ...] = ()
     is_follow_up: bool = False
     reason: str = ""
@@ -161,17 +160,8 @@ class QuestionPlanner:
         fresh = tuple(c for c in candidates if c.question_id not in recent) or candidates
         ranked = sorted(fresh, key=lambda n: (-self.score(n), n.position))
         main = ranked[0]
-
-        related_pool = tuple(
-            node
-            for node in ranked[1:]
-            if node.question_id != main.question_id
-            and (node.dimension_code is main.dimension_code or main.question_id in node.depends_on)
-        )
-        related = related_pool[:2]
         return QuestionSelection(
             main=main,
-            related=related,
             reason="COVERAGE_GAP",
             candidates_considered=len(candidates),
         )

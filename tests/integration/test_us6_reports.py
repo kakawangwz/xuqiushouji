@@ -20,7 +20,7 @@ from roster_agent.application.dto.api_models import (
     ResolveConflictRequest,
     UpdateFollowUpRequest,
 )
-from roster_agent.domain.enums import ReportType
+from roster_agent.domain.enums import ReportType, SessionStatus
 from roster_agent.infrastructure.db.models.conflict import Conflict
 from roster_agent.infrastructure.db.session_factory import read_scope, session_scope
 
@@ -47,6 +47,53 @@ def _generate(settings, principal, session_id: uuid.UUID, *, report_type: Report
         snapshot = svc.report_service.generate(principal.tenant_id, uuid.UUID(request.report_request_id))
         db.commit()
     return request, snapshot
+
+
+def test_report_can_be_generated_from_clarifying(principal_bundle) -> None:
+    settings, principal = principal_bundle
+    session_id = create_session(settings, principal)
+    message_id = send_message(settings, principal, session_id, MESSAGE)
+    assert process_message(settings, principal, session_id, message_id).status.value == "COMPLETED"
+
+    with session_scope(principal.tenant_id) as db:
+        svc = services(db, settings)
+        session = svc.sessions.get(principal.tenant_id, session_id)
+        assert session is not None
+        session.status = SessionStatus.CLARIFYING.value
+        svc.sessions.touch(session)
+        db.commit()
+
+    request, snapshot = _generate(settings, principal, session_id)
+
+    with session_scope(principal.tenant_id) as db:
+        svc = services(db, settings)
+        report_request = svc.report_service.get_request(principal, uuid.UUID(request.report_request_id))
+        session = svc.sessions.get(principal.tenant_id, session_id)
+        assert report_request.status == "SUCCEEDED"
+        assert report_request.error_code is None
+        assert session is not None and session.status == SessionStatus.REPORT_READY.value
+        markdown = svc.report_service.markdown(principal, snapshot.id)
+        versions = svc.report_service.list_versions(principal, session_id)
+        assert markdown.content_md == snapshot.content_md
+        assert any(item.report_id == str(snapshot.id) for item in versions)
+
+
+def test_ready_report_remains_listable_and_markdown_matches_snapshot(principal_bundle) -> None:
+    settings, principal = principal_bundle
+    session_id = create_session(settings, principal)
+    message_id = send_message(settings, principal, session_id, MESSAGE)
+    assert process_message(settings, principal, session_id, message_id).status.value == "COMPLETED"
+
+    _request, snapshot = _generate(settings, principal, session_id)
+
+    with session_scope(principal.tenant_id) as db:
+        svc = services(db, settings)
+        versions = svc.report_service.list_versions(principal, session_id)
+        markdown = svc.report_service.markdown(principal, snapshot.id)
+
+    assert versions and versions[0].report_id == str(snapshot.id)
+    assert versions[0].status == "READY"
+    assert markdown.content_md == snapshot.content_md
 
 
 def test_report_immutability_and_versioning(principal_bundle) -> None:

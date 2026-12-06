@@ -1,20 +1,23 @@
-import { act, cleanup, render, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useWorkspaceStore } from "../../../shared/state/workspaceStore";
-import { deriveAnalysisSelection } from "../analysisSelection";
 import { WorkspacePage } from "../WorkspacePage";
 
-interface AnalysisPanelProps {
-  messageId: string | null;
-  isPinned?: boolean;
-  hasNewer?: boolean;
-  onReturnLatest?: () => void;
+interface ConversationPanelProps {
+  messages?: { message_id: string; message_order: number }[];
 }
 
 interface RequirementListProps {
   onSelect?: (requirement: unknown) => void;
   onLocateSource?: (messageId: string) => void;
+}
+
+interface IntentPanelProps {
+  messageId: string | null;
+  isPinned?: boolean;
+  hasNewer?: boolean;
+  onReturnLatest?: () => void;
 }
 
 const mocks = vi.hoisted(() => ({
@@ -23,8 +26,10 @@ const mocks = vi.hoisted(() => ({
   listMessages: vi.fn(),
   subscribe: vi.fn(),
   unsubscribe: vi.fn(),
-  analysisPanelProps: [] as AnalysisPanelProps[],
+  conversationProps: [] as ConversationPanelProps[],
   requirementListProps: [] as RequirementListProps[],
+  intentPanelProps: [] as IntentPanelProps[],
+  handlers: null as null | { onEvent?: (event: { event: string }) => void },
 }));
 
 vi.mock("react-router-dom", () => ({
@@ -52,69 +57,41 @@ vi.mock("../../requirements/RequirementList", () => ({
 vi.mock("../../requirements/RequirementDetail", () => ({
   RequirementDetailDrawer: () => null,
 }));
-vi.mock("../../conversation/ConversationPanel", () => ({ ConversationPanel: () => null }));
-vi.mock("../../conversation/DialogueControls", () => ({ DialogueControls: () => null }));
-vi.mock("../../conversation/QuestionPlanPanel", () => ({ QuestionPlanPanel: () => null }));
-vi.mock("../../analysis/AnalysisPanel", () => ({
-  AnalysisPanel: (props: AnalysisPanelProps) => {
-    mocks.analysisPanelProps.push(props);
+vi.mock("../../conversation/ConversationPanel", () => ({
+  ConversationPanel: (props: ConversationPanelProps) => {
+    mocks.conversationProps.push(props);
     return null;
   },
 }));
+vi.mock("../../conversation/DialogueControls", () => ({ DialogueControls: () => null }));
+vi.mock("../../conversation/QuestionPlanPanel", () => ({ QuestionPlanPanel: () => null }));
 vi.mock("../../conflicts/ConflictPanel", () => ({ ConflictPanel: () => null }));
 vi.mock("../../reports/ReportPanel", () => ({ ReportPanel: () => null }));
+vi.mock("../../analysis/IntentPanel", () => ({
+  IntentPanel: (props: IntentPanelProps) => {
+    mocks.intentPanelProps.push(props);
+    return null;
+  },
+}));
 
 const messages = [
-  { message_id: "msg-a", sender_type: "USER" as const },
-  { message_id: "msg-a-reply", sender_type: "ASSISTANT" as const },
-  { message_id: "msg-b", sender_type: "USER" as const },
+  { message_id: "msg-a", message_order: 1, sender_type: "USER" as const },
+  { message_id: "msg-a-reply", message_order: 2, sender_type: "ASSISTANT" as const },
+  { message_id: "msg-b", message_order: 3, sender_type: "USER" as const },
 ];
 
-describe("deriveAnalysisSelection", () => {
-  it("follows the latest user message when nothing is pinned", () => {
-    const result = deriveAnalysisSelection({ selectedMessageId: null, messages });
-
-    expect(result.selectedInSession).toBeNull();
-    expect(result.latestUserMessageId).toBe("msg-b");
-    expect(result.analysisMessageId).toBe("msg-b");
+function renderPage() {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
   });
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <WorkspacePage />
+    </QueryClientProvider>,
+  );
+}
 
-  it("pins a selected user message from the current session", () => {
-    const result = deriveAnalysisSelection({ selectedMessageId: "msg-a", messages });
-
-    expect(result.selectedInSession).toBe("msg-a");
-    expect(result.analysisMessageId).toBe("msg-a");
-  });
-
-  it("ignores a stale selection from another session", () => {
-    const result = deriveAnalysisSelection({
-      selectedMessageId: "msg-from-another-session",
-      messages,
-    });
-
-    expect(result.selectedInSession).toBeNull();
-    expect(result.analysisMessageId).toBe("msg-b");
-  });
-
-  it("ignores an assistant message as a pinned analysis target", () => {
-    const result = deriveAnalysisSelection({ selectedMessageId: "msg-a-reply", messages });
-
-    expect(result.selectedInSession).toBeNull();
-    expect(result.analysisMessageId).toBe("msg-b");
-  });
-
-  it("returns null when the session has no user messages", () => {
-    const result = deriveAnalysisSelection({
-      selectedMessageId: null,
-      messages: [{ message_id: "assistant-only", sender_type: "ASSISTANT" as const }],
-    });
-
-    expect(result.latestUserMessageId).toBeNull();
-    expect(result.analysisMessageId).toBeNull();
-  });
-});
-
-describe("WorkspacePage session reset", () => {
+describe("WorkspacePage", () => {
   beforeEach(() => {
     useWorkspaceStore.getState().reset();
     mocks.sessionId = "session-1";
@@ -130,25 +107,20 @@ describe("WorkspacePage session reset", () => {
       template_code: "hospital_roster_general",
       template_version: "1.0.0",
     });
-    mocks.listMessages.mockResolvedValue({ items: messages });
+    mocks.listMessages.mockResolvedValue({ items: messages, next_cursor: null });
     mocks.subscribe.mockReturnValue(mocks.unsubscribe);
-    mocks.analysisPanelProps.length = 0;
+    mocks.conversationProps.length = 0;
     mocks.requirementListProps.length = 0;
+    mocks.intentPanelProps.length = 0;
+    mocks.handlers = null;
   });
 
   afterEach(() => {
     cleanup();
   });
 
-  it("locates a requirement source message and shows its analysis", async () => {
-    const queryClient = new QueryClient({
-      defaultOptions: { queries: { retry: false } },
-    });
-    render(
-      <QueryClientProvider client={queryClient}>
-        <WorkspacePage />
-      </QueryClientProvider>,
-    );
+  it("locates a requirement source message", async () => {
+    renderPage();
 
     await waitFor(() => expect(mocks.requirementListProps.length).toBeGreaterThan(0));
 
@@ -156,48 +128,130 @@ describe("WorkspacePage session reset", () => {
       mocks.requirementListProps.at(-1)?.onLocateSource?.("msg-b");
     });
 
-    await waitFor(() =>
-      expect(useWorkspaceStore.getState().selectedMessageId).toBe("msg-b"),
-    );
-    await waitFor(() =>
-      expect(mocks.analysisPanelProps.at(-1)?.messageId).toBe("msg-b"),
-    );
+    await waitFor(() => expect(useWorkspaceStore.getState().selectedMessageId).toBe("msg-b"));
   });
 
-  it("wires pinned/newer props and returns to latest", async () => {
-    const queryClient = new QueryClient({
-      defaultOptions: { queries: { retry: false } },
-    });
-    render(
-      <QueryClientProvider client={queryClient}>
-        <WorkspacePage />
-      </QueryClientProvider>,
-    );
+  it("follows the latest user message by default", async () => {
+    renderPage();
 
-    await waitFor(() => expect(mocks.subscribe).toHaveBeenCalled());
+    await waitFor(() => expect(mocks.intentPanelProps.length).toBeGreaterThan(0));
+    const props = mocks.intentPanelProps.at(-1);
+    expect(props?.messageId).toBe("msg-b");
+    expect(props?.isPinned).toBe(false);
+  });
+
+  it("pins a historical message and returns to latest", async () => {
+    renderPage();
+
+    await waitFor(() => expect(mocks.intentPanelProps.length).toBeGreaterThan(0));
 
     act(() => {
       useWorkspaceStore.getState().setSelectedMessage("msg-a");
     });
 
     await waitFor(() => {
-      const latest = mocks.analysisPanelProps.at(-1);
-      expect(latest?.messageId).toBe("msg-a");
-      expect(latest?.isPinned).toBe(true);
-      expect(latest?.hasNewer).toBe(true);
+      const props = mocks.intentPanelProps.at(-1);
+      expect(props?.messageId).toBe("msg-a");
+      expect(props?.isPinned).toBe(true);
+      expect(props?.hasNewer).toBe(true);
     });
 
     act(() => {
-      mocks.analysisPanelProps.at(-1)?.onReturnLatest?.();
+      mocks.intentPanelProps.at(-1)?.onReturnLatest?.();
     });
 
-    await waitFor(() => expect(useWorkspaceStore.getState().selectedMessageId).toBeNull());
     await waitFor(() => {
-      const latest = mocks.analysisPanelProps.at(-1);
-      expect(latest?.messageId).toBe("msg-b");
-      expect(latest?.isPinned).toBe(false);
-      expect(latest?.hasNewer).toBe(false);
+      const props = mocks.intentPanelProps.at(-1);
+      expect(props?.messageId).toBe("msg-b");
+      expect(props?.isPinned).toBe(false);
     });
+  });
+
+  it("loads all message pages and keeps the full ordered history", async () => {
+    const firstPage = Array.from({ length: 50 }, (_, index) => ({
+      message_id: `msg-${index + 1}`,
+      message_order: index + 1,
+    }));
+    const secondPage = Array.from({ length: 30 }, (_, index) => ({
+      message_id: `msg-${index + 51}`,
+      message_order: index + 51,
+    }));
+    mocks.listMessages.mockImplementation((_sessionId: string, cursor?: string) =>
+      Promise.resolve(
+        cursor === "page-2"
+          ? { items: secondPage, next_cursor: null }
+          : { items: firstPage, next_cursor: "page-2" },
+      ),
+    );
+
+    renderPage();
+
+    await waitFor(() =>
+      expect(mocks.listMessages).toHaveBeenCalledWith("session-1", "page-2", 100),
+    );
+    await waitFor(() => {
+      const loaded = mocks.conversationProps.at(-1)?.messages ?? [];
+      expect(loaded).toHaveLength(80);
+      expect(loaded[0]?.message_id).toBe("msg-1");
+      expect(loaded.at(-1)?.message_id).toBe("msg-80");
+    });
+  });
+
+  it("refetches the full history after SSE and keeps earlier messages", async () => {
+    let calls = 0;
+    mocks.listMessages.mockImplementation(() => {
+      calls += 1;
+      return Promise.resolve({
+        items: calls === 1 ? [messages[0]] : messages,
+        next_cursor: null,
+      });
+    });
+    mocks.subscribe.mockImplementation(
+      (_sessionId: string, handlers: { onEvent?: (event: { event: string }) => void }) => {
+        mocks.handlers = handlers;
+        return mocks.unsubscribe;
+      },
+    );
+
+    renderPage();
+
+    await waitFor(() =>
+      expect(mocks.conversationProps.at(-1)?.messages ?? []).toHaveLength(1),
+    );
+
+    act(() => {
+      mocks.handlers?.onEvent?.({ event: "agent.message.completed" });
+    });
+
+    await waitFor(() => {
+      const loaded = mocks.conversationProps.at(-1)?.messages ?? [];
+      expect(loaded).toHaveLength(3);
+      expect(loaded.map((item) => item.message_id)).toContain("msg-a");
+    });
+  });
+
+  it("stops retrying after a failed next page and shows a retry action", async () => {
+    let calls = 0;
+    mocks.listMessages.mockImplementation((_sessionId: string, cursor?: string) => {
+      calls += 1;
+      if (cursor === "page-2") {
+        return Promise.reject(new Error("page failed"));
+      }
+      return Promise.resolve({
+        items: [{ message_id: "msg-a", message_order: 1 }],
+        next_cursor: "page-2",
+      });
+    });
+
+    renderPage();
+
+    await waitFor(() =>
+      expect(screen.getByText("部分历史消息加载失败。")).toBeInTheDocument(),
+    );
+    expect(calls).toBe(2);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(calls).toBe(2);
+    expect(screen.getByRole("button", { name: "重试加载更多" })).toBeInTheDocument();
   });
 
   it("clears the pinned message on session change without clearing draft or requirement", async () => {

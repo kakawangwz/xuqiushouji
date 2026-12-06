@@ -20,7 +20,9 @@ from typing import Annotated, Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from roster_agent.domain.enums import (
+    DEPRECATED_INTENTS,
     ConfidenceLevel,
+    ConfirmationDecision,
     ConstraintType,
     DimensionCode,
     Intent,
@@ -68,14 +70,6 @@ class ScopeModel(BaseModel):
     def code_only(self) -> dict[str, str]:
         data = self.model_dump(exclude_none=True)
         return {k: str(v) for k, v in data.items() if k.endswith("_code") or k.endswith("_label")}
-
-
-class IntentEvidence(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    intent: Intent
-    source_start_utf16: int = Field(ge=0)
-    source_end_utf16: int = Field(ge=0)
 
 
 class FieldProposal(BaseModel):
@@ -127,25 +121,25 @@ class AnalysisProposal(BaseModel):
     schema_version: Literal["1.0"]
     primary_intent: Intent
     secondary_intents: list[Intent] = Field(default_factory=list, max_length=10)
-    intent_evidence: list[IntentEvidence] = Field(default_factory=list, max_length=10)
+    confirmation_decision: ConfirmationDecision | None = None
     field_proposals: list[FieldProposal] = Field(default_factory=list, max_length=80)
     requirement_references: list[RequirementReference] = Field(default_factory=list, max_length=20)
     ambiguities: list[Ambiguity] = Field(default_factory=list, max_length=30)
     risk_flags: list[Annotated[str, Field(pattern=_RISK_FLAG_PATTERN.pattern)]] = Field(
         default_factory=list, max_length=30
     )
-    suggested_follow_up_dimensions: list[DimensionCode] = Field(default_factory=list, max_length=17)
 
     @model_validator(mode="after")
     def _uniqueness(self) -> AnalysisProposal:
+        all_intents = (self.primary_intent, *self.secondary_intents)
+        if any(intent in DEPRECATED_INTENTS for intent in all_intents):
+            raise ValueError("deprecated intents are not allowed in new proposals")
         if len(set(self.secondary_intents)) != len(self.secondary_intents):
             raise ValueError("secondary_intents must be unique")
         if self.primary_intent in self.secondary_intents:
             raise ValueError("primary_intent must not repeat in secondary_intents")
         if len(set(self.risk_flags)) != len(self.risk_flags):
             raise ValueError("risk_flags must be unique")
-        if len(set(self.suggested_follow_up_dimensions)) != len(self.suggested_follow_up_dimensions):
-            raise ValueError("suggested_follow_up_dimensions must be unique")
         return self
 
     # -- helpers used by SchemaValidator ------------------------------------

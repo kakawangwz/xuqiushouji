@@ -8,6 +8,7 @@ import {
   Layout,
   List,
   Modal,
+  Select,
   Space,
   Tag,
   Typography,
@@ -30,12 +31,27 @@ interface CreateFormValues {
 }
 
 export function SessionListPage() {
-  const { me, logout, hasRole } = useAuth();
+  const { me, users, currentSubject, switchUser, hasRole } = useAuth();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
   const [form] = Form.useForm<CreateFormValues>();
   const [scenario, setScenario] = useState<ScenarioType>("NEW_SYSTEM");
+  const [switching, setSwitching] = useState(false);
+
+  const onSwitchUser = async (subject: string) => {
+    if (subject === currentSubject) return;
+    setSwitching(true);
+    try {
+      await switchUser(subject);
+      queryClient.clear();
+      navigate("/sessions");
+    } catch (err) {
+      message.error(err instanceof Error ? err.message : "切换用户失败");
+    } finally {
+      setSwitching(false);
+    }
+  };
 
   const sessionsQuery = useQuery({
     queryKey: queryKeys.sessions(),
@@ -78,7 +94,18 @@ export function SessionListPage() {
           医院排班需求收集工作台
         </Typography.Title>
         <Space>
-          {me?.display_name}
+          <Select
+            aria-label="切换用户"
+            value={currentSubject ?? undefined}
+            placeholder={me?.display_name ?? "选择演示账号"}
+            loading={switching}
+            style={{ minWidth: 240 }}
+            onChange={(value) => void onSwitchUser(value)}
+            options={users.map((user) => ({
+              value: user.subject,
+              label: `${user.display_name}（${user.subject}）`,
+            }))}
+          />
           {hasRole("TENANT_ADMIN", "PLATFORM_ADMIN") ? (
             <Button
               icon={<SafetyCertificateOutlined />}
@@ -87,7 +114,6 @@ export function SessionListPage() {
               受控删除
             </Button>
           ) : null}
-          <Button onClick={logout}>退出</Button>
         </Space>
       </Layout.Header>
       <Layout.Content style={{ maxWidth: 1080, width: "100%", margin: "0 auto", padding: 20 }}>

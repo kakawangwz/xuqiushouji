@@ -14,13 +14,6 @@ from sqlalchemy.orm import Session as OrmSession
 
 from roster_agent.application.ports import NullDispatcher, TaskDispatcher
 from roster_agent.application.services.agent_orchestrator import AgentOrchestrator
-from roster_agent.application.services.analysis_correction_service import (
-    AnalysisCorrectionService,
-)
-from roster_agent.application.services.analysis_feedback_service import (
-    AnalysisFeedbackService,
-)
-from roster_agent.application.services.analysis_query_service import AnalysisQueryService
 from roster_agent.application.services.assistant_reply_service import AssistantReplyService
 from roster_agent.application.services.authority_service import AuthorityService
 from roster_agent.application.services.authorization import AuthorizationService
@@ -32,6 +25,7 @@ from roster_agent.application.services.event_service import EventService
 from roster_agent.application.services.evidence_service import EvidenceService
 from roster_agent.application.services.follow_up_service import FollowUpService
 from roster_agent.application.services.intent_field_analyzer import IntentFieldAnalyzer
+from roster_agent.application.services.intent_inspection_service import IntentInspectionService
 from roster_agent.application.services.message_service import MessageService
 from roster_agent.application.services.question_plan_service import QuestionPlanService
 from roster_agent.application.services.report_service import ReportService
@@ -108,9 +102,7 @@ class Services:
     requirement_service: RequirementService
     session_service: SessionService
     message_service: MessageService
-    analysis_query: AnalysisQueryService
-    analysis_correction: AnalysisCorrectionService
-    analysis_feedback: AnalysisFeedbackService
+    intent_inspection: IntentInspectionService
     authority: AuthorityService
     conflict_service: ConflictService
     conflict_semantic: SemanticConflictAdapter
@@ -196,25 +188,11 @@ def build_services(
         dispatcher=dispatcher,
         max_chars=settings.msg_max_chars,
     )
-    analysis_query = AnalysisQueryService(
+    intent_inspection = IntentInspectionService(
         analyses=analyses,
         messages=messages,
         sessions=sessions,
-        requirements=requirements,
         authz=authz,
-    )
-    analysis_correction = AnalysisCorrectionService(
-        analyses=analyses,
-        messages=messages,
-        sessions=sessions,
-        requirements=requirements,
-        requirement_service=requirement_service,
-        events=events,
-        authz=authz,
-        audit=audit,
-    )
-    analysis_feedback = AnalysisFeedbackService(
-        analyses=analyses, messages=messages, sessions=sessions, authz=authz
     )
     authority = AuthorityService(requirement_service)
     conflict_service = ConflictService(
@@ -297,6 +275,9 @@ def build_services(
             lease=lease_service,
             audit=audit,
             authz=authz,
+            report_service=report_service,
+            session_service=session_service,
+            auth=auth,
             max_attempts=3,
         )
 
@@ -326,9 +307,7 @@ def build_services(
         requirement_service=requirement_service,
         session_service=session_service,
         message_service=message_service,
-        analysis_query=analysis_query,
-        analysis_correction=analysis_correction,
-        analysis_feedback=analysis_feedback,
+        intent_inspection=intent_inspection,
         authority=authority,
         conflict_service=conflict_service,
         conflict_semantic=conflict_semantic,

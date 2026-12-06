@@ -1,0 +1,117 @@
+{
+  "fixture_set": "intent_routing_v1",
+  "frozen_at": "2026-12-06",
+  "description": "Route-intent coverage for the deterministic Mock Provider: 14 intents, multi-intent capture, and pure non-substantive capture suppression.",
+  "cases": [
+    {
+      "id": "INT-01-ADD",
+      "message": "普通病区夜班至少 3 个护士。",
+      "primary_intent": "ADD_REQUIREMENT",
+      "expected_command": "CAPTURE_FIELDS",
+      "expect_capture": true,
+      "expected_fields": [{"field_code": "minimum_staff", "normalized_value": 3}]
+    },
+    {
+      "id": "INT-02-MODIFY",
+      "message": "普通病区夜班从 2 个改成 3 个。",
+      "primary_intent": "MODIFY_REQUIREMENT",
+      "expected_command": "CAPTURE_FIELDS",
+      "expect_capture": true,
+      "expected_fields": [{"field_code": "minimum_staff", "normalized_value": 3}]
+    },
+    {
+      "id": "INT-03-WITHDRAW",
+      "message": "取消这条需求。",
+      "primary_intent": "WITHDRAW_REQUIREMENT",
+      "expected_command": "REQUEST_WITHDRAWAL",
+      "expect_capture": false
+    },
+    {
+      "id": "INT-04-CONFIRM",
+      "message": "确认。",
+      "primary_intent": "CONFIRM_REQUIREMENT",
+      "confirmation_decision": "CONFIRM",
+      "expected_command": "REQUEST_CONFIRMATION",
+      "expect_capture": false
+    },
+    {
+      "id": "INT-05-DEFER",
+      "message": "报表先放后面。",
+      "primary_intent": "DEFER",
+      "expected_command": "DEFER_DIMENSION",
+      "expect_capture": false
+    },
+    {
+      "id": "INT-06-SKIP",
+      "message": "这个问题跳过。",
+      "primary_intent": "SKIP",
+      "expected_command": "SKIP_CURRENT",
+      "expect_capture": false
+    },
+    {
+      "id": "INT-07-LISTEN",
+      "message": "先别问了，我想想。",
+      "primary_intent": "LISTEN",
+      "expected_command": "LISTEN",
+      "expect_capture": false
+    },
+    {
+      "id": "INT-08-RESUME",
+      "message": "好了，继续。",
+      "primary_intent": "RESUME",
+      "expected_command": "RESUME",
+      "expect_capture": false
+    },
+    {
+      "id": "INT-09-REPORT",
+      "message": "生成报告。",
+      "primary_intent": "REPORT",
+      "expected_command": "REQUEST_REPORT",
+      "expect_capture": false
+    },
+    {
+      "id": "INT-10-CLOSE",
+      "message": "就到这里，结束吧。",
+      "primary_intent": "CLOSE_SESSION",
+      "expected_command": "CLOSE_SESSION",
+      "expect_capture": false
+    },
+    {
+      "id": "INT-11-ASK",
+      "message": "最低人数和目标人数有什么区别？",
+      "primary_intent": "ASK_QUESTION",
+      "expected_command": null,
+      "expect_capture": false
+    },
+    {
+      "id": "INT-12-OFF-TOPIC",
+      "message": "今天天气不错。",
+      "primary_intent": "OFF_TOPIC",
+      "expected_command": null,
+      "expect_capture": false
+    },
+    {
+      "id": "INT-13-OUT-OF-SCOPE",
+      "message": "帮我直接发布班表。",
+      "primary_intent": "OUT_OF_SCOPE",
+      "expected_command": null,
+      "expect_capture": false
+    },
+    {
+      "id": "INT-14-PRIVACY",
+      "message": "患者张三，病历号 12345。",
+      "primary_intent": "SENSITIVE_PRIVACY",
+      "expected_command": null,
+      "expect_capture": false
+    },
+    {
+      "id": "INT-15-LISTEN-WITH-BUSINESS",
+      "message": "先别问了，我想想。普通病区夜班至少 3 个护士。",
+      "primary_intent": "LISTEN",
+      "secondary_intents": ["ADD_REQUIREMENT"],
+      "expected_command": "LISTEN",
+      "expect_capture": true,
+      "expected_fields": [{"field_code": "minimum_staff", "normalized_value": 3}]
+    }
+  ]
+}

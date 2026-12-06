@@ -127,39 +127,20 @@ def test_first_ask_does_not_increment_follow_up_count() -> None:
     assert node.answer_coverage_json["follow_up_asks"] == 0
 
 
-def test_follow_up_does_not_mark_related_questions_asked() -> None:
-    main = make_node(status=QuestionNodeStatus.ASKED, covered=REQUIRED)
-    related = make_node(status=QuestionNodeStatus.READY, covered=[])
-    related.question_id = "Q-ORG"
-    service = make_service(main, related)
-    related_view = service._view(related, frozenset())
-    selection = QuestionSelection(
-        main=service._view(main, frozenset()),
-        related=(related_view,),
-        missing_fields=("effective_period",),
-        is_follow_up=True,
-    )
-
-    service.mark_asked(make_session(), selection)
-
-    assert related.status == QuestionNodeStatus.READY.value
-
-
-def test_first_ask_marks_related_questions_asked() -> None:
+def test_first_ask_marks_only_the_main_question_asked() -> None:
     main = make_node(status=QuestionNodeStatus.READY, covered=[])
-    related = make_node(status=QuestionNodeStatus.READY, covered=[])
-    related.question_id = "Q-ORG"
-    service = make_service(main, related)
+    other = make_node(status=QuestionNodeStatus.READY, covered=[])
+    other.question_id = "Q-ORG"
+    service = make_service(main, other)
     selection = QuestionSelection(
         main=service._view(main, frozenset()),
-        related=(service._view(related, frozenset()),),
         is_follow_up=False,
     )
 
     service.mark_asked(make_session(), selection)
 
     assert main.status == QuestionNodeStatus.ASKED.value
-    assert related.status == QuestionNodeStatus.ASKED.value
+    assert other.status == QuestionNodeStatus.READY.value
 
 
 def test_follow_up_cap_marks_partial_and_later_completion_clears_it() -> None:

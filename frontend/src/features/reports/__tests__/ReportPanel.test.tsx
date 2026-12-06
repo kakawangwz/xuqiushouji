@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { message } from "antd";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -145,5 +145,74 @@ describe("ReportPanel Markdown download", () => {
 
     resolveDownload(previewMarkdown);
     await waitFor(() => expect(mocks.downloadMarkdown).toHaveBeenCalledTimes(1));
+  });
+});
+
+describe("ReportPanel report request feedback", () => {
+  const requested = {
+    report_request_id: "request-1",
+    session_id: "session-1",
+    report_type: "STAGE" as const,
+    status: "QUEUED",
+    error_code: null,
+    requested_after_input_seq: 0,
+    created_at: "2026-12-01T01:05:00Z",
+  };
+
+  beforeEach(() => {
+    mocks.listReports.mockReset();
+    mocks.getReportMarkdown.mockReset();
+    mocks.requestReport.mockReset();
+    mocks.getReportRequest.mockReset();
+    mocks.listReports.mockResolvedValue([]);
+    mocks.requestReport.mockResolvedValue(requested);
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it("shows the error code when the report request fails", async () => {
+    const errorSpy = vi.spyOn(message, "error").mockImplementation(() => undefined as never);
+    mocks.getReportRequest.mockResolvedValue({
+      ...requested,
+      status: "FAILED",
+      error_code: "InvalidStateTransition",
+    });
+
+    renderPanel();
+    await waitFor(() => expect(screen.getByRole("button", { name: "阶段报告" })).toBeTruthy());
+    vi.useFakeTimers();
+    fireEvent.click(screen.getByRole("button", { name: "阶段报告" }));
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1600);
+    });
+
+    expect(errorSpy).toHaveBeenCalledWith(
+      expect.stringContaining("InvalidStateTransition"),
+    );
+  });
+
+  it("warns when the report is still generating after the poll window", async () => {
+    const warningSpy = vi
+      .spyOn(message, "warning")
+      .mockImplementation(() => undefined as never);
+    mocks.getReportRequest.mockResolvedValue({ ...requested, status: "QUEUED" });
+
+    renderPanel();
+    await waitFor(() => expect(screen.getByRole("button", { name: "阶段报告" })).toBeTruthy());
+    vi.useFakeTimers();
+    fireEvent.click(screen.getByRole("button", { name: "阶段报告" }));
+
+    for (let index = 0; index < 9; index += 1) {
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1600);
+      });
+    }
+
+    expect(warningSpy).toHaveBeenCalledWith("报告仍在生成，请稍后刷新");
   });
 });

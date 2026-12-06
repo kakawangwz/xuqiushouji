@@ -33,6 +33,9 @@ class SessionEvent(StrEnum):
 TRANSITIONS: dict[tuple[SessionStatus, SessionEvent], frozenset[SessionStatus]] = {
     (SessionStatus.INIT, SessionEvent.SCOPE_IDENTIFIED): frozenset({SessionStatus.COLLECTING}),
     (SessionStatus.COLLECTING, SessionEvent.START_LISTENING): frozenset({SessionStatus.LISTENING}),
+    (SessionStatus.CLARIFYING, SessionEvent.START_LISTENING): frozenset({SessionStatus.LISTENING}),
+    (SessionStatus.REVIEWING, SessionEvent.START_LISTENING): frozenset({SessionStatus.LISTENING}),
+    (SessionStatus.REPORT_READY, SessionEvent.START_LISTENING): frozenset({SessionStatus.LISTENING}),
     (SessionStatus.LISTENING, SessionEvent.STOP_LISTENING): frozenset(
         {SessionStatus.COLLECTING, SessionStatus.CLARIFYING}
     ),
@@ -40,7 +43,9 @@ TRANSITIONS: dict[tuple[SessionStatus, SessionEvent], frozenset[SessionStatus]] 
     (SessionStatus.CLARIFYING, SessionEvent.CLARIFICATION_DONE): frozenset({SessionStatus.COLLECTING}),
     (SessionStatus.COLLECTING, SessionEvent.REQUEST_REVIEW): frozenset({SessionStatus.REVIEWING}),
     (SessionStatus.COLLECTING, SessionEvent.REPORT_GENERATED): frozenset({SessionStatus.REPORT_READY}),
+    (SessionStatus.CLARIFYING, SessionEvent.REPORT_GENERATED): frozenset({SessionStatus.REPORT_READY}),
     (SessionStatus.REVIEWING, SessionEvent.REPORT_GENERATED): frozenset({SessionStatus.REPORT_READY}),
+    (SessionStatus.LISTENING, SessionEvent.REPORT_GENERATED): frozenset({SessionStatus.REPORT_READY}),
     (SessionStatus.REVIEWING, SessionEvent.RESUME_COLLECTING): frozenset(
         {SessionStatus.COLLECTING, SessionStatus.CLARIFYING}
     ),
@@ -53,6 +58,8 @@ TRANSITIONS: dict[tuple[SessionStatus, SessionEvent], frozenset[SessionStatus]] 
         {SessionStatus.COLLECTING, SessionStatus.CLARIFYING}
     ),
     (SessionStatus.COLLECTING, SessionEvent.CLOSE): frozenset({SessionStatus.CLOSED}),
+    (SessionStatus.CLARIFYING, SessionEvent.CLOSE): frozenset({SessionStatus.CLOSED}),
+    (SessionStatus.LISTENING, SessionEvent.CLOSE): frozenset({SessionStatus.CLOSED}),
     (SessionStatus.REVIEWING, SessionEvent.CLOSE): frozenset({SessionStatus.CLOSED}),
     (SessionStatus.PAUSED, SessionEvent.CLOSE): frozenset({SessionStatus.CLOSED}),
     (SessionStatus.REPORT_READY, SessionEvent.CLOSE): frozenset({SessionStatus.CLOSED}),

@@ -1,6 +1,5 @@
 from types import SimpleNamespace
 
-from roster_agent.application.dto.analysis_dto import AnalysisFieldDto
 from roster_agent.application.services.field_display import format_field_value
 from roster_agent.application.services.presenters import field_dto
 
@@ -112,28 +111,3 @@ def test_requirement_field_dto_falls_back_to_raw_value() -> None:
     )
     dto = field_dto(row)
     assert dto.display_value == "至少 3 个护士"
-
-
-def test_analysis_field_dto_accepts_display_value() -> None:
-    dto = AnalysisFieldDto(
-        extracted_field_id="field-1",
-        dimension_code="STAFFING_COVERAGE",
-        dimension_label="人员配置/覆盖需求",
-        field_code="minimum_staff",
-        label_zh="最低覆盖人数",
-        raw_text="至少 3 个护士",
-        raw_value=3,
-        normalized_value=3,
-        display_value="3 PERSON_PER_SHIFT",
-        value_type="INTEGER",
-        unit_code="PERSON_PER_SHIFT",
-        scope={},
-        constraint_type="HARD",
-        confidence_level="HIGH",
-        field_status="RECORDED",
-        source_start_utf16=0,
-        source_end_utf16=6,
-        critical=True,
-        ambiguities=[],
-    )
-    assert dto.display_value == "3 PERSON_PER_SHIFT"

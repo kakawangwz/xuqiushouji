@@ -11,12 +11,18 @@ Invariants:
 
 from __future__ import annotations
 
+import re
 import uuid
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Any
 
+from roster_agent.application.dto.api_models import (
+    ConfirmRequirementRequest,
+    SessionControlRequest,
+    WithdrawRequirementRequest,
+)
 from roster_agent.application.dto.reply import (
     AssistantReplyGenerationRequest,
     AssistantReplyRequest,
@@ -36,24 +42,38 @@ from roster_agent.application.services.field_display import format_field_value
 from roster_agent.application.services.follow_up_service import FollowUpService
 from roster_agent.application.services.intent_field_analyzer import IntentFieldAnalyzer
 from roster_agent.application.services.question_plan_service import QuestionPlanService
-from roster_agent.application.services.requirement_service import RequirementService
+from roster_agent.application.services.report_service import ReportService
+from roster_agent.application.services.requirement_service import (
+    CaptureResult,
+    Discrepancy,
+    RequirementService,
+)
 from roster_agent.application.services.response_composer import ResponseComposer
 from roster_agent.application.services.session_lease import LeaseHandle, SessionLeaseService
+from roster_agent.application.services.session_service import SessionService
 from roster_agent.domain.catalog import CRITICAL_FIELD_CODES, get_catalog
 from roster_agent.domain.enums import (
+    DIMENSION_LABELS_ZH,
     AnalysisStatus,
+    ConfirmationDecision,
+    ConfirmationMethod,
     Intent,
     MessageProcessingStatus,
     QuestionPlanAction,
+    ReportType,
+    RequirementStatus,
     SenderType,
+    SessionControlCommand,
     SessionStatus,
 )
-from roster_agent.domain.errors import DomainError, SequenceBlocked
-from roster_agent.domain.session.policies import SessionEvent, resolve_transition
+from roster_agent.domain.errors import DomainError, InvalidStateTransition, SequenceBlocked
+from roster_agent.domain.requirement.transitions import ACTIVE_STATUSES, can_transition
 from roster_agent.infrastructure.audit.audit_service import AuditService
+from roster_agent.infrastructure.auth.service import AuthenticatedIdentity, AuthService
 from roster_agent.infrastructure.db.models.analysis import ExtractedField, MessageAnalysis
 from roster_agent.infrastructure.db.models.job import LlmCall, ProcessingJob
 from roster_agent.infrastructure.db.models.message import Message
+from roster_agent.infrastructure.db.models.requirement import Requirement
 from roster_agent.infrastructure.db.models.session import Session
 from roster_agent.infrastructure.db.repositories.analysis_repository import AnalysisRepository
 from roster_agent.infrastructure.db.repositories.job_repository import JobRepository
@@ -100,6 +120,9 @@ class AgentOrchestrator:
         lease: SessionLeaseService,
         audit: AuditService,
         authz: AuthorizationService,
+        report_service: ReportService | None = None,
+        session_service: SessionService | None = None,
+        auth: AuthService | None = None,
         max_attempts: int = 3,
     ) -> None:
         self.sessions = sessions
@@ -118,6 +141,9 @@ class AgentOrchestrator:
         self.lease = lease
         self.audit = audit
         self.authz = authz
+        self.report_service = report_service
+        self.session_service = session_service
+        self.auth = auth
         self.max_attempts = max_attempts
 
     # =====================================================================
@@ -212,6 +238,24 @@ class AgentOrchestrator:
         )
         field_rows = self._persist_fields(tenant_id=tenant_id, analysis=analysis, pipeline=pipeline)
 
+        priority_question, performed_actions_list = self._handle_pending_action(
+            session=session,
+            message=message,
+            proposal=pipeline.proposal,
+        )
+        performed_actions = list(performed_actions_list)
+        question_kind = "PLANNED"
+        discrepancy_block: tuple[str, str, str] | None = None
+        if priority_question is not None and priority_question[0] is None:
+            question_kind = "DISCREPANCY"
+            pending = session.pending_action_json or {}
+            if pending.get("kind") == "DISCREPANCY":
+                discrepancy_block = (
+                    str(pending.get("field_label") or pending.get("field_code") or ""),
+                    str(pending.get("old_value")),
+                    str(pending.get("new_value")),
+                )
+        capture_results: dict[uuid.UUID, CaptureResult] = {}
         changed: set[uuid.UUID] = set()
         for command in pipeline.commands:
             if command.kind is CommandKind.CAPTURE_FIELDS and command.dimension is not None:
@@ -233,13 +277,15 @@ class AgentOrchestrator:
                         display_nos=command.target_display_nos,
                         fields=rows,
                     )
-                requirement = self.requirements.capture_dimension(
+                capture = self.requirements.capture_dimension_with_discrepancies(
                     session=session,
                     message=message,
                     analysis=analysis,
                     fields=rows,
                     target=target,
                 )
+                requirement = capture.requirement
+                capture_results[requirement.id] = capture
                 changed.add(requirement.id)
                 self.question_plans.update_coverage(
                     session,
@@ -247,26 +293,92 @@ class AgentOrchestrator:
                     covered_fields={item.field_code for item in command.fields},
                     critical_fields=CRITICAL_FIELD_CODES,
                 )
-            elif command.kind is CommandKind.DEFER_DIMENSION and command.dimension is not None:
-                node_ids = [
-                    node.question_id
-                    for node in self.question_plans.nodes.for_dimension(
-                        tenant_id, session.id, command.dimension.value
+            elif command.kind is CommandKind.DEFER_DIMENSION:
+                if command.dimension is None:
+                    priority_question = (
+                        "Q-DEFER-CLARIFY",
+                        "您想先延后哪一部分？",
                     )
-                ]
-                if node_ids:
-                    self.question_plans.apply_action(
+                else:
+                    node_ids = [
+                        node.question_id
+                        for node in self.question_plans.nodes.for_dimension(
+                            tenant_id, session.id, command.dimension.value
+                        )
+                    ]
+                    if node_ids:
+                        self._apply_plan_action(
+                            session,
+                            message,
+                            action=QuestionPlanAction.DEFER,
+                            question_ids=node_ids,
+                            reason="用户表示稍后再谈",
+                        )
+            elif command.kind is CommandKind.SKIP_CURRENT:
+                if selection_before is None:
+                    priority_question = (
+                        "Q-SKIP-CLARIFY",
+                        "当前没有可跳过的问题，您想先补充哪部分？",
+                    )
+                else:
+                    self._apply_plan_action(
                         session,
-                        action=QuestionPlanAction.DEFER,
-                        question_ids=node_ids,
-                        expected_plan_revision=session.question_plan_revision,
-                        reason="用户表示稍后再谈",
+                        message,
+                        action=QuestionPlanAction.SKIP,
+                        question_ids=[selection_before.main.question_id],
+                        reason="用户表示跳过",
                     )
-            elif command.kind is CommandKind.PAUSE_LISTEN:
-                self._enter_listening(session)
+            elif command.kind is CommandKind.LISTEN:
+                self._control_session(session, message, SessionControlCommand.LISTEN)
+            elif command.kind is CommandKind.RESUME:
+                if SessionStatus(session.status) is SessionStatus.LISTENING:
+                    self._control_session(session, message, SessionControlCommand.RESUME)
+            elif command.kind is CommandKind.REQUEST_REPORT:
+                if SessionStatus(session.status) is SessionStatus.LISTENING:
+                    self._control_session(session, message, SessionControlCommand.RESUME)
+                if not self._request_report(session, message):
+                    priority_question = (
+                        "Q-REPORT-FAILED",
+                        "报告请求暂时没有创建成功，您可以稍后再试。要继续补充其他排班信息吗？",
+                    )
+            elif command.kind is CommandKind.CLOSE_SESSION:
+                self._control_session(session, message, SessionControlCommand.CLOSE)
+            elif command.kind in {
+                CommandKind.REQUEST_CONFIRMATION,
+                CommandKind.REQUEST_WITHDRAWAL,
+            }:
+                # Handled before the command loop via the pending-action flow.
+                continue
 
         if changed:
             self.conflicts.detect_for_session(session, changed_requirement_ids=changed)
+            for requirement_id, capture in capture_results.items():
+                requirement = self.requirements.load_for_worker(tenant_id, requirement_id)
+                if requirement is None:
+                    continue
+                if RequirementStatus(requirement.status) is RequirementStatus.CONFLICT:
+                    continue
+                if capture.discrepancies:
+                    # A value change in the same turn supersedes a pending
+                    # confirmation created before capture. Ask the discrepancy
+                    # against the newly appended version.
+                    discrepancy = capture.discrepancies[0]
+                    discrepancy_block = self._set_discrepancy_pending(
+                        session, message, requirement, discrepancy
+                    )
+                    priority_question = (
+                        None,
+                        self._discrepancy_question_text(session.pending_action_json or {}),
+                    )
+                    question_kind = "DISCREPANCY"
+                    continue
+                self._refresh_pending_version(session, requirement)
+                if self.requirements.auto_confirm_user_statement(
+                    session=session,
+                    message=message,
+                    requirement=requirement,
+                ):
+                    performed_actions.append("AUTO_CONFIRM")
             external_confirmation = "EXTERNAL_CONFIRMATION_REQUIRED" in pipeline.proposal.risk_flags
             for requirement_id in changed:
                 requirement = self.requirements.load_for_worker(tenant_id, requirement_id)
@@ -291,6 +403,10 @@ class AgentOrchestrator:
             analysis=analysis,
             pipeline=pipeline,
             changed_count=len(changed),
+            priority_question=priority_question,
+            question_kind=question_kind,
+            discrepancy_block=discrepancy_block,
+            performed_actions=tuple(performed_actions),
         )
         self._complete_message(session, message, job, now)
         self.lease.ensure_still_held(handle)
@@ -362,21 +478,383 @@ class AgentOrchestrator:
             )
         )
 
-    def _enter_listening(self, session: Session) -> None:
-        current = SessionStatus(session.status)
-        if current is SessionStatus.COLLECTING:
-            new_status = resolve_transition(current, SessionEvent.START_LISTENING)
-            session.status = new_status.value
-            self.sessions.bump_revision(session)
-            self.events.emit(
-                session,
-                "session.state_changed",
-                {
-                    "old_state": current.value,
-                    "new_state": new_status.value,
-                    "session_revision": session.revision,
-                },
+    # =====================================================================
+    # Chat controls / pending confirmation
+    # =====================================================================
+    _PENDING_BUSINESS_INTENTS = frozenset(
+        {Intent.ADD_REQUIREMENT, Intent.MODIFY_REQUIREMENT, Intent.WITHDRAW_REQUIREMENT}
+    )
+
+    def _handle_pending_action(
+        self,
+        *,
+        session: Session,
+        message: Message,
+        proposal: Any,
+    ) -> tuple[tuple[str | None, str] | None, tuple[str, ...]]:
+        intents = set(proposal.all_intents())
+        pending = session.pending_action_json
+        if pending:
+            kind = str(pending.get("kind"))
+            if kind == "DISCREPANCY":
+                if Intent.CONFIRM_REQUIREMENT in intents:
+                    decision = proposal.confirmation_decision
+                    if decision is ConfirmationDecision.CONFIRM:
+                        try:
+                            self._execute_discrepancy_confirm(session, message, pending)
+                        except DomainError as exc:
+                            logger.warning(
+                                "pending_discrepancy.confirm_failed",
+                                session_id=str(session.id),
+                                message_id=str(message.id),
+                                error_code=exc.code,
+                            )
+                            session.pending_action_json = None
+                            self.sessions.touch(session)
+                            return self._pending_failure_question("CONFIRM"), ()
+                        session.pending_action_json = None
+                        self.sessions.touch(session)
+                        return None, ("CONFIRM",)
+                    if decision is ConfirmationDecision.REJECT:
+                        try:
+                            self._execute_discrepancy_reject(session, message, pending)
+                        except DomainError as exc:
+                            logger.warning(
+                                "pending_discrepancy.reject_failed",
+                                session_id=str(session.id),
+                                message_id=str(message.id),
+                                error_code=exc.code,
+                            )
+                            session.pending_action_json = None
+                            self.sessions.touch(session)
+                            return self._pending_failure_question("REJECT"), ()
+                        session.pending_action_json = None
+                        self.sessions.touch(session)
+                        return None, ("REJECT",)
+                    return (None, self._discrepancy_question_text(pending)), ()
+                if not (intents & self._PENDING_BUSINESS_INTENTS):
+                    # Control-only or off-topic turns must not silently drop a
+                    # pending confirmation/discrepancy.
+                    return None, ()
+                session.pending_action_json = None
+                self.sessions.touch(session)
+
+            elif Intent.CONFIRM_REQUIREMENT in intents:
+                decision = proposal.confirmation_decision
+                if decision is ConfirmationDecision.CONFIRM:
+                    try:
+                        self._execute_pending_action(session, message, pending)
+                    except DomainError as exc:
+                        logger.warning(
+                            "pending_action.failed",
+                            session_id=str(session.id),
+                            message_id=str(message.id),
+                            error_code=exc.code,
+                        )
+                        session.pending_action_json = None
+                        self.sessions.touch(session)
+                        return self._pending_failure_question(kind), ()
+                    session.pending_action_json = None
+                    self.sessions.touch(session)
+                    return None, (kind,)
+                if decision is ConfirmationDecision.REJECT:
+                    session.pending_action_json = None
+                    self.sessions.touch(session)
+                    return None, ("REJECT",)
+                return ("Q-CONFIRM-CLARIFY", "请明确回复：确认还是取消？"), ()
+            elif intents & self._PENDING_BUSINESS_INTENTS:
+                # A new business message supersedes the pending question; a
+                # WITHDRAW intent is handled again below after clearing.
+                session.pending_action_json = None
+                self.sessions.touch(session)
+            else:
+                return None, ()
+
+        if Intent.WITHDRAW_REQUIREMENT in intents:
+            return self._request_pending_action(session, message, proposal, "WITHDRAW"), ()
+        if Intent.CONFIRM_REQUIREMENT in intents:
+            return self._request_pending_action(session, message, proposal, "CONFIRM"), ()
+        return None, ()
+
+    @staticmethod
+    def _pending_failure_question(kind: str) -> tuple[str, str]:
+        action = "撤回" if kind == "WITHDRAW" else "确认"
+        return (
+            "Q-PENDING-FAILED",
+            f"{action}没有成功，可能版本已变化；请刷新后重试，或继续补充其他信息。",
+        )
+
+    def _refresh_pending_version(self, session: Session, requirement: Requirement) -> None:
+        pending = session.pending_action_json
+        if not pending or pending.get("kind") not in {"CONFIRM", "WITHDRAW"}:
+            return
+        if str(pending.get("requirement_id")) != str(requirement.id):
+            return
+        pending = dict(pending)
+        pending["version_no"] = requirement.current_version
+        pending["display_no"] = requirement.display_no
+        session.pending_action_json = pending
+        self.sessions.touch(session)
+
+    def _set_discrepancy_pending(
+        self,
+        session: Session,
+        message: Message,
+        requirement: Requirement,
+        discrepancy: Discrepancy,
+    ) -> tuple[str, str, str]:
+        catalog = get_catalog()
+        definition = catalog.get(discrepancy.field_code) if discrepancy.field_code in catalog else None
+        label = definition.label_zh if definition else discrepancy.field_code
+        session.pending_action_json = {
+            "kind": "DISCREPANCY",
+            "requirement_id": str(requirement.id),
+            "display_no": requirement.display_no,
+            "version_no": requirement.current_version,
+            "previous_version_no": max(1, requirement.current_version - 1),
+            "status_before": discrepancy.status_before.value,
+            "field_code": discrepancy.field_code,
+            "field_label": label,
+            "old_value": discrepancy.old_value,
+            "new_value": discrepancy.new_value,
+            "source_message_id": str(message.id),
+            "created_at": datetime.now(UTC).isoformat(),
+        }
+        self.sessions.touch(session)
+        return label, str(discrepancy.old_value), str(discrepancy.new_value)
+
+    @staticmethod
+    def _discrepancy_question_text(pending: dict) -> str:
+        field_code = str(pending.get("field_code") or "")
+        definition = get_catalog().get(field_code) if field_code in get_catalog() else None
+        label = definition.label_zh if definition else field_code
+        old_value = pending.get("old_value")
+        new_value = pending.get("new_value")
+        return f"之前{label}是 {old_value}，现在改成 {new_value}，按最新 {new_value} 更新吗？"
+
+    def _execute_discrepancy_confirm(self, session: Session, message: Message, pending: dict) -> None:
+        principal = self._principal_for(session, message)
+        if principal is None:
+            return
+        self.requirements.confirm(
+            principal,
+            uuid.UUID(str(pending["requirement_id"])),
+            ConfirmRequirementRequest(
+                expected_version=int(pending["version_no"]),
+                confirmation_method=ConfirmationMethod.EXPLICIT_TEXT,
+                confirmation_note="用户确认按最新值更新",
+            ),
+        )
+
+    def _execute_discrepancy_reject(self, session: Session, message: Message, pending: dict) -> None:
+        principal = self._principal_for(session, message)
+        if principal is None:
+            return
+        self.requirements.revert_rejected_update(
+            principal,
+            uuid.UUID(str(pending["requirement_id"])),
+            expected_version=int(pending["version_no"]),
+            previous_version_no=int(pending["previous_version_no"]),
+            status_before=RequirementStatus(str(pending["status_before"])),
+            source_message_id=message.id,
+        )
+
+    def _request_pending_action(
+        self,
+        session: Session,
+        message: Message,
+        proposal: Any,
+        kind: str,
+    ) -> tuple[str, str]:
+        target = self._resolve_confirmation_target(session, proposal, message, kind)
+        prefix = "Q-WITHDRAW" if kind == "WITHDRAW" else "Q-CONFIRM"
+        if target is None:
+            return (
+                f"{prefix}-CLARIFY",
+                "请告诉我具体是哪条需求（例如 REQ-003）。",
             )
+        status = RequirementStatus(target.status)
+        if kind == "CONFIRM" and status is not RequirementStatus.TO_CONFIRM:
+            return (
+                f"{prefix}-{target.display_no}",
+                f"{target.display_no} 当前状态是 {status.value}，暂不能确认。您想先补充哪部分信息？",
+            )
+        if kind == "WITHDRAW" and not can_transition(status, RequirementStatus.WITHDRAWN):
+            return (
+                f"{prefix}-{target.display_no}",
+                f"{target.display_no} 当前状态不能撤回。",
+            )
+        session.pending_action_json = {
+            "kind": kind,
+            "requirement_id": str(target.id),
+            "display_no": target.display_no,
+            "version_no": target.current_version,
+            "created_at": datetime.now(UTC).isoformat(),
+            "source_message_id": str(message.id),
+        }
+        self.sessions.touch(session)
+        if kind == "WITHDRAW":
+            return (
+                f"{prefix}-{target.display_no}",
+                f"确认撤回 {target.display_no} 的当前版本吗？",
+            )
+        return (
+            f"{prefix}-{target.display_no}",
+            f"确认 {target.display_no} 的当前版本吗？",
+        )
+
+    def _resolve_confirmation_target(
+        self,
+        session: Session,
+        proposal: Any,
+        message: Message,
+        kind: str,
+    ) -> Requirement | None:
+        candidates: list[Requirement] = []
+        for row in self.requirements.requirements.list_for_session(session.tenant_id, session.id):
+            status = RequirementStatus(row.status)
+            if status not in ACTIVE_STATUSES:
+                continue
+            if kind == "CONFIRM" and status is not RequirementStatus.TO_CONFIRM:
+                continue
+            if kind == "WITHDRAW" and not can_transition(status, RequirementStatus.WITHDRAWN):
+                continue
+            candidates.append(row)
+        references = {ref.display_no for ref in proposal.requirement_references}
+        references.update(re.findall(r"REQ-[0-9]{1,6}", message.content_redacted))
+        if references:
+            matched = [row for row in candidates if row.display_no in references]
+            return matched[0] if len(matched) == 1 else None
+        return candidates[0] if len(candidates) == 1 else None
+
+    def _execute_pending_action(self, session: Session, message: Message, pending: dict) -> None:
+        principal = self._principal_for(session, message)
+        if principal is None:
+            return
+        requirement_id = uuid.UUID(str(pending["requirement_id"]))
+        version_no = int(pending["version_no"])
+        if str(pending.get("kind")) == "WITHDRAW":
+            self.requirements.withdraw(
+                principal,
+                requirement_id,
+                WithdrawRequirementRequest(
+                    expected_version=version_no,
+                    reason="用户在对话中确认撤回",
+                ),
+            )
+            return
+        self.requirements.confirm(
+            principal,
+            requirement_id,
+            ConfirmRequirementRequest(
+                expected_version=version_no,
+                confirmation_method=ConfirmationMethod.EXPLICIT_TEXT,
+                confirmation_note="用户在对话中确认",
+            ),
+        )
+
+    def _principal_for(self, session: Session, message: Message) -> Any | None:
+        if self.auth is None:
+            return None
+        actor_id = message.actor_user_id or session.created_by
+        return self.auth.principal_for(AuthenticatedIdentity(user_id=actor_id, tenant_id=session.tenant_id))
+
+    def _apply_plan_action(
+        self,
+        session: Session,
+        message: Message,
+        *,
+        action: QuestionPlanAction,
+        question_ids: list[str],
+        reason: str,
+    ) -> int:
+        revision = self.question_plans.apply_action(
+            session,
+            action=action,
+            question_ids=question_ids,
+            expected_plan_revision=session.question_plan_revision,
+            reason=reason,
+        )
+        payload = {
+            "plan_revision": revision,
+            "action": action.value,
+            "question_ids": question_ids[:50],
+        }
+        self.events.emit(session, "question_plan.updated", payload)
+        self.audit.record(
+            tenant_id=session.tenant_id,
+            actor_user_id=message.actor_user_id,
+            action="question_plan.updated",
+            resource_type="SESSION",
+            resource_id=session.id,
+            after={"action": action.value, "question_ids": question_ids[:50]},
+        )
+        return revision
+
+    def _control_session(
+        self,
+        session: Session,
+        message: Message,
+        command: SessionControlCommand,
+    ) -> bool:
+        if self.session_service is None:
+            return False
+        principal = self._principal_for(session, message)
+        if principal is None:
+            return False
+        try:
+            self.session_service.control(
+                principal,
+                session.id,
+                SessionControlRequest(
+                    command=command,
+                    expected_session_revision=session.revision,
+                    reason="用户在对话中控制",
+                ),
+            )
+            return True
+        except (DomainError, InvalidStateTransition):
+            return False
+
+    def _request_report(self, session: Session, message: Message) -> bool:
+        if self.report_service is None:
+            return False
+        principal = self._principal_for(session, message)
+        if principal is None:
+            return False
+        try:
+            self.report_service.request(
+                principal,
+                session.id,
+                report_type=ReportType.STAGE,
+                requested_after_input_seq=None,
+                idempotency_key=f"report:{message.id}",
+            )
+            return True
+        except DomainError:
+            return False
+
+    def _consecutive_redirect_count(self, session: Session) -> int:
+        turns = self.messages.recent_turns(session.tenant_id, session.id, limit=8)
+        count = 0
+        for turn in reversed(turns):
+            if turn.sender_type != "USER":
+                continue
+            analysis = self.analyses.latest_for_message(session.tenant_id, turn.id)
+            if analysis is None or analysis.primary_intent not in {"OFF_TOPIC", "OUT_OF_SCOPE"}:
+                break
+            count += 1
+        return count
+
+    @staticmethod
+    def _exact_field_value(field: Any) -> str:
+        return str(
+            field.normalized_value
+            if field.normalized_value is not None
+            else field.raw_value
+            if field.raw_value is not None
+            else field.raw_text
+        )
 
     @staticmethod
     def _missing_reply_fields(selection: Any) -> tuple[ReplyField, ...]:
@@ -415,11 +893,15 @@ class AgentOrchestrator:
         analysis: MessageAnalysis,
         pipeline: Any,
         changed_count: int,
+        priority_question: tuple[str | None, str] | None = None,
+        question_kind: str = "PLANNED",
+        discrepancy_block: tuple[str, str, str] | None = None,
+        performed_actions: tuple[str, ...] = (),
     ) -> None:
         conflict_question = self.conflicts.open_conflict_question(session)
         selection = self.question_plans.next_question(session, critical_fields=CRITICAL_FIELD_CODES)
         intents = set(pipeline.proposal.all_intents())
-        missing_reply_fields = self._missing_reply_fields(selection)
+        missing_reply_fields = () if priority_question is not None else self._missing_reply_fields(selection)
         fallback = self.composer.compose(
             session_status=session.status,
             intents=intents,
@@ -427,19 +909,46 @@ class AgentOrchestrator:
             captured_count=changed_count,
             conflict_question=conflict_question,
             missing_field_labels=tuple(field.label_zh or field.field_code for field in missing_reply_fields),
+            priority_question=priority_question,
+        )
+        question_id = (
+            priority_question[0] if priority_question else (selection.main.question_id if selection else None)
+        )
+        question_text = (
+            priority_question[1] if priority_question else (selection.main.text_zh if selection else None)
         )
         ledger = self.context_builder.build(
             tenant_id=session.tenant_id,
             session_id=session.id,
-            next_question=selection.main.text_zh if selection else None,
+            next_question=question_text,
         )
+        references = {ref.display_no for ref in pipeline.proposal.requirement_references}
+        ledger_items = sorted(
+            [*ledger.confirmed, *ledger.open_items],
+            key=lambda item: (item.display_no not in references, item.display_no),
+        )[:5]
+        confirmed_items = tuple(
+            ReplyLedgerItem(display_no=item.display_no, title=item.title, status=item.status)
+            for item in ledger_items
+            if item.status == "CONFIRMED"
+        )
+        open_items = tuple(
+            ReplyLedgerItem(display_no=item.display_no, title=item.title, status=item.status)
+            for item in ledger_items
+            if item.status != "CONFIRMED"
+        )
+        consecutive_off_topic = self._consecutive_redirect_count(session)
+        topic_anchor = None
+        if selection is not None:
+            topic_anchor = DIMENSION_LABELS_ZH.get(selection.main.dimension_code)
+        elif ledger_items:
+            topic_anchor = ledger_items[0].title
         generation = AssistantReplyGenerationRequest(
             message_text=message.content_redacted,
             session_status=session.status,
             scenario_type=session.scenario_type,
             primary_intent=pipeline.proposal.primary_intent.value,
             secondary_intents=tuple(item.value for item in pipeline.proposal.secondary_intents),
-            operation_types=self._operation_types(intents),
             fields=tuple(
                 ReplyField(
                     field_code=field.field_code,
@@ -452,58 +961,29 @@ class AgentOrchestrator:
                         unit_code=field.unit_code,
                     ),
                     raw_text=field.raw_text,
+                    exact_value=self._exact_field_value(field),
                 )
                 for field in pipeline.fields
             ),
             missing_fields=missing_reply_fields,
-            ambiguities=tuple(
-                f"{item.dimension.value}/{item.field_code}: {item.reason}"
-                for item in pipeline.proposal.ambiguities
-            ),
-            risk_flags=tuple(pipeline.proposal.risk_flags),
-            confirmed_requirements=tuple(
-                ReplyLedgerItem(
-                    display_no=item.display_no,
-                    title=item.title,
-                    status=item.status,
-                )
-                for item in ledger.confirmed
-            ),
-            open_requirements=tuple(
-                ReplyLedgerItem(
-                    display_no=item.display_no,
-                    title=item.title,
-                    status=item.status,
-                )
-                for item in ledger.open_items
-            ),
-            question_id=selection.main.question_id if selection else None,
-            question_text=selection.main.text_zh if selection else None,
-            related_question_texts=tuple(item.text_zh for item in selection.related if item.text_zh)
-            if selection
-            else (),
-            captured_count=changed_count,
+            confirmed_requirements=confirmed_items,
+            open_requirements=open_items,
+            question_id=question_id,
+            question_text=question_text,
+            question_kind=question_kind,
+            discrepancy=discrepancy_block,
+            performed_actions=performed_actions,
+            consecutive_off_topic=consecutive_off_topic,
+            topic_anchor=topic_anchor,
         )
         request = AssistantReplyRequest(
             generation=generation,
             intents=frozenset(intent.value for intent in intents),
             fallback_reply=fallback,
             allowed_values=tuple(
-                (
-                    field.field_code,
-                    str(
-                        field.normalized_value
-                        if field.normalized_value is not None
-                        else field.raw_value
-                        if field.raw_value is not None
-                        else field.raw_text
-                    ),
-                )
-                for field in pipeline.fields
+                (field.field_code, self._exact_field_value(field)) for field in pipeline.fields
             ),
-            allowed_requirement_display_nos=tuple(
-                item.display_no for item in (*ledger.confirmed, *ledger.open_items)
-            ),
+            allowed_requirement_display_nos=tuple(item.display_no for item in ledger_items),
         )
         outcome = self.reply_service.compose(request)
         reply_latency_ms = sum(attempt.latency_ms for attempt in outcome.attempts)
@@ -532,7 +1012,7 @@ class AgentOrchestrator:
                 analysis_id=analysis.id,
                 provider=attempt.provider,
                 model=attempt.model,
-                prompt_version=f"assistant_reply/{attempt.prompt_version}",
+                prompt_version=f"{outcome.prompt_code}/{attempt.prompt_version}",
                 prompt_hash=attempt.prompt_hash,
                 schema_version=attempt.schema_version,
                 input_tokens=attempt.input_tokens,
@@ -592,8 +1072,11 @@ class AgentOrchestrator:
             Intent.CONFIRM_REQUIREMENT: "CONFIRM_SUGGESTION",
             Intent.DEFER: "DEFER",
             Intent.SKIP: "SKIP",
+            Intent.LISTEN: "LISTEN",
             Intent.PAUSE_LISTEN: "LISTEN",
-            Intent.REPORT: "REPORT_SUGGESTION",
+            Intent.ASK_QUESTION: "ASK_QUESTION",
+            Intent.REPORT: "REPORT",
+            Intent.CLOSE_SESSION: "CLOSE",
         }
         return tuple(sorted({mapping[intent] for intent in intents if intent in mapping}))
 
