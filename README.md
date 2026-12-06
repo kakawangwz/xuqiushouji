@@ -42,11 +42,13 @@ uv sync --all-extras
 uv run alembic upgrade head
 uv run python -m roster_agent.config.migration_check
 
-# 3. 种子：租户、模板 V1.0.1、演示账号（新建会话自动使用最新 PUBLISHED 模板）
+# 3. 种子：租户、访谈脚本模板 V2.0.0、演示账号
+#    新建会话自动使用最新 PUBLISHED 模板；已创建会话继续使用创建时的模板版本。
+#    如需兼容性测试或回滚演练，可再执行一次 --template-version 1.0.1。
 uv run python -m roster_agent.config.seed \
   --tenant-code pilot-hospital \
   --template-code hospital_roster_general \
-  --template-version 1.0.1 \
+  --template-version 2.0.0 \
   --with-demo-users
 
 # 4. API

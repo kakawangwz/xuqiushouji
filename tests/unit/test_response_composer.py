@@ -101,4 +101,5 @@ def test_planned_question_fallback_does_not_expose_dimension_count() -> None:
     )
 
     assert "维度" not in reply
-    assert "我先确认一个问题" in reply
+    assert "我先确认一个问题" not in reply
+    assert "这次需求收集主要想解决排班中的什么问题？" in reply

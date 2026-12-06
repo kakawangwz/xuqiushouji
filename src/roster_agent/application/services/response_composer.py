@@ -59,4 +59,4 @@ class ResponseComposer:
                 return "问题计划已基本覆盖，可以生成阶段报告，或补充其他信息。"
             return "请继续描述排班中的目标、范围、班次与人员配置。"
         main = selection.main
-        return f"我先确认一个问题：{main.text_zh or main.question_id}"
+        return main.text_zh or main.question_id

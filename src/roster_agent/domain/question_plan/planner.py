@@ -60,6 +60,7 @@ class QuestionNodeView:
     coverage: float = 0.0
     critical_field_count: int = 0
     text_zh: str = ""
+    completion_mode: str = "FIELDS"
 
 
 @dataclass(frozen=True, slots=True)
@@ -143,10 +144,13 @@ class QuestionPlanner:
         awaiting = tuple(node for node in nodes if node.status is QuestionNodeStatus.ASKED)
         if awaiting:
             main = max(awaiting, key=lambda node: (node.priority, -node.position))
+            # ANSWER nodes advance on a substantive reply; missing fields are
+            # reporting hints, not follow-up questions.
+            missing = () if main.completion_mode == "ANSWER" else main.missing_fields
             return QuestionSelection(
                 main=main,
-                missing_fields=main.missing_fields,
-                is_follow_up=bool(main.missing_fields),
+                missing_fields=missing,
+                is_follow_up=bool(missing),
                 reason="AWAITING_ANSWER",
                 candidates_considered=len(awaiting),
             )

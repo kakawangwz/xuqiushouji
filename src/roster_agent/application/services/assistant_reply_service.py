@@ -160,12 +160,19 @@ class AssistantReplyService:
                     mark_question=mark_question,
                     prompt_code=prompt_code,
                 )
+            asked_question_id: str | None = None
+            if mark_question:
+                asked_question_id = request.generation.question_id
+            else:
+                used_question_id = result.payload.get("used_question_id")
+                if used_question_id is not None and used_question_id == request.generation.question_id:
+                    asked_question_id = used_question_id
             return AssistantReplyOutcome(
                 text=scan.text,
                 content_status=scan.status,
                 source="LLM",
                 prompt_code=prompt_code,
-                asked_question_id=(request.generation.question_id if mark_question else None),
+                asked_question_id=asked_question_id,
                 attempts=tuple(attempts),
             )
 

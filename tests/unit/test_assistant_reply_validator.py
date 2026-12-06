@@ -148,6 +148,17 @@ def test_accepts_null_question_when_no_question_is_planned() -> None:
     assert "阶段报告" in text
 
 
+def test_allows_known_value_with_natural_paraphrase() -> None:
+    payload = _payload(
+        reply_text="已记录夜班至少三名护士。您希望按病区确认吗？",
+        referenced_values=[{"field_code": "minimum_staff", "value": 3}],
+    )
+
+    text = AssistantReplyValidator().validate(payload, _request())
+
+    assert "三名护士" in text
+
+
 def test_rejects_unknown_value() -> None:
     payload = _payload(referenced_values=[{"field_code": "minimum_staff", "value": 4}])
     _assert_code(payload, _request(), "REPLY_UNGROUNDED_VALUE")

@@ -105,8 +105,6 @@ class AssistantReplyValidator:
                 value = reference.get("value")
                 if (field_code, str(value)) not in allowed_values:
                     _fail("REPLY_UNGROUNDED_VALUE", f"Reference to unknown value {field_code}")
-                if str(value) not in text:
-                    _fail("REPLY_UNGROUNDED_VALUE", "Referenced value must appear in reply text")
 
         for display_no in re.findall(r"REQ-[0-9]{1,6}", text):
             if display_no not in allowed_requirements:

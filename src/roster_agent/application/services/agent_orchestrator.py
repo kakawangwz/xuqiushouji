@@ -59,6 +59,7 @@ from roster_agent.domain.enums import (
     ConfirmationMethod,
     Intent,
     MessageProcessingStatus,
+    QuestionNodeStatus,
     QuestionPlanAction,
     ReportType,
     RequirementStatus,
@@ -83,6 +84,25 @@ from roster_agent.infrastructure.observability.logging import get_logger
 from roster_agent.infrastructure.observability.metrics import record_reply
 
 logger = get_logger(__name__)
+
+#: Intents that count as a substantive answer to the current open question.
+_SUBSTANTIVE_ANSWER_INTENTS: frozenset[str] = frozenset(
+    {Intent.ADD_REQUIREMENT.value, Intent.MODIFY_REQUIREMENT.value}
+)
+#: Any of these in the same turn means the user is not simply answering.
+_NON_ANSWER_INTENTS: frozenset[str] = frozenset(
+    {
+        Intent.SKIP.value,
+        Intent.DEFER.value,
+        Intent.LISTEN.value,
+        Intent.OFF_TOPIC.value,
+        Intent.OUT_OF_SCOPE.value,
+        Intent.SENSITIVE_PRIVACY.value,
+        Intent.ASK_QUESTION.value,
+        Intent.REPORT.value,
+        Intent.CLOSE_SESSION.value,
+    }
+)
 
 
 class ProcessStatus(StrEnum):
@@ -387,6 +407,12 @@ class AgentOrchestrator:
                     if external_confirmation:
                         self.follow_ups.ensure_external_confirmation(session, requirement, role=None)
 
+        self._mark_answered_if_needed(
+            session=session,
+            selection=selection_before,
+            intents=frozenset(intent.value for intent in pipeline.proposal.all_intents()),
+            priority_question=priority_question,
+        )
         self.events.emit(
             session,
             "analysis.completed",
@@ -884,6 +910,33 @@ class AgentOrchestrator:
             and outcome.asked_question_id == selection.main.question_id
         ):
             self.question_plans.mark_asked(session, selection)
+
+    def _mark_answered_if_needed(
+        self,
+        *,
+        session: Session,
+        selection: Any,
+        intents: frozenset[str],
+        priority_question: tuple[str | None, str] | None,
+    ) -> None:
+        """Advance an ASKED ANSWER node after a substantive user reply.
+
+        FIELDS nodes advance through coverage/follow-up cap instead.  A turn
+        that also contains a control, redirect or privacy intent keeps the
+        question open; a discrepancy question takes precedence.
+        """
+        if priority_question is not None or selection is None:
+            return
+        main = selection.main
+        if main.status is not QuestionNodeStatus.ASKED:
+            return
+        if main.completion_mode != "ANSWER":
+            return
+        if not (intents & _SUBSTANTIVE_ANSWER_INTENTS):
+            return
+        if intents & _NON_ANSWER_INTENTS:
+            return
+        self.question_plans.mark_answered(session, main.question_id)
 
     def _compose_and_send(
         self,

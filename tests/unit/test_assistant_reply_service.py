@@ -404,9 +404,29 @@ def test_redirect_accepts_null_question_and_does_not_mark_plan() -> None:
     assert generator.requests[0].reply_mode == "REDIRECT"
 
 
-def test_redirect_with_planned_question_id_does_not_mark_plan() -> None:
+def test_redirect_with_planned_question_id_marks_plan() -> None:
     generator = FakeGenerator(
         [_result(_payload(reply_text="先回到排班：您希望按病区确认吗？", referenced_values=[]))]
+    )
+
+    outcome = _service(generator).compose(_request(intents=frozenset({"OUT_OF_SCOPE"})))
+
+    assert outcome.source == "LLM"
+    assert outcome.asked_question_id == "q-1"
+    assert outcome.prompt_code == "redirect_reply"
+
+
+def test_redirect_without_planned_question_does_not_mark_plan() -> None:
+    generator = FakeGenerator(
+        [
+            _result(
+                _payload(
+                    reply_text="先回到排班：您希望先补充哪部分？",
+                    used_question_id=None,
+                    referenced_values=[],
+                )
+            )
+        ]
     )
 
     outcome = _service(generator).compose(_request(intents=frozenset({"OUT_OF_SCOPE"})))

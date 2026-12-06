@@ -18,6 +18,9 @@ class FakeNodeRepository:
         self.nodes = nodes
         self.session = SimpleNamespace(flush=lambda: None)
 
+    def add(self, node: SessionQuestionNode) -> None:
+        self.nodes.append(node)
+
     def for_dimension(self, tenant_id: uuid.UUID, session_id: uuid.UUID, dimension: str):
         return [node for node in self.nodes if node.dimension_code == dimension]
 
@@ -33,27 +36,32 @@ def make_node(
     status: QuestionNodeStatus = QuestionNodeStatus.READY,
     covered: list[str] | None = None,
     follow_up_asks: int = 0,
+    question_id: str = "Q-GOAL",
+    completion_mode: str | None = None,
 ) -> SessionQuestionNode:
+    coverage: dict[str, Any] = {
+        "text_zh": "目标与范围",
+        "expected_fields": EXPECTED,
+        "required_fields": REQUIRED,
+        "depends_on": [],
+        "covered_fields": covered or [],
+        "missing_fields": [],
+        "follow_up_asks": follow_up_asks,
+        "partial": False,
+    }
+    if completion_mode is not None:
+        coverage["completion_mode"] = completion_mode
     return SessionQuestionNode(
         tenant_id=TENANT,
         session_id=SESSION,
         template_code="hospital_roster_general",
         template_version="1.0.1",
-        question_id="Q-GOAL",
+        question_id=question_id,
         dimension_code=DimensionCode.GOAL_SCOPE.value,
         status=status.value,
         priority=100,
         position=1,
-        answer_coverage_json={
-            "text_zh": "目标与范围",
-            "expected_fields": EXPECTED,
-            "required_fields": REQUIRED,
-            "depends_on": [],
-            "covered_fields": covered or [],
-            "missing_fields": [],
-            "follow_up_asks": follow_up_asks,
-            "partial": False,
-        },
+        answer_coverage_json=coverage,
     )
 
 
@@ -187,3 +195,113 @@ def test_next_question_finalizes_exhausted_asked_node() -> None:
     assert selection is None
     assert node.status == QuestionNodeStatus.ENOUGH_INFO.value
     assert node.answer_coverage_json["partial"] is True
+
+
+def _template_content(completion_mode: str = "ANSWER") -> dict[str, Any]:
+    return {
+        "dimensions": [
+            {
+                "dimension_code": "GOAL_SCOPE",
+                "label_zh": "测试阶段",
+                "questions": [
+                    {
+                        "question_id": "Q-TEST-1",
+                        "dimension_code": "GOAL_SCOPE",
+                        "text_zh": "测试问题",
+                        "priority": 100,
+                        "completion_mode": completion_mode,
+                        "required_fields": ["goal_summary"],
+                        "expected_fields": ["goal_summary", "success_criteria"],
+                        "depends_on": [],
+                    }
+                ],
+            }
+        ]
+    }
+
+
+def _session_row() -> SimpleNamespace:
+    return SimpleNamespace(
+        tenant_id=TENANT,
+        id=SESSION,
+        template_code="hospital_roster_general",
+        template_version="2.0.0",
+    )
+
+
+def test_materialize_stores_completion_mode() -> None:
+    nodes: list[SessionQuestionNode] = []
+    service = QuestionPlanService(
+        sessions=cast(Any, None),
+        nodes=cast(Any, FakeNodeRepository(nodes)),
+    )
+
+    created = service.materialize(_session_row(), _template_content("ANSWER"))
+
+    assert len(created) == 1
+    assert created[0].answer_coverage_json["completion_mode"] == "ANSWER"
+    assert nodes == created
+
+
+def test_node_without_completion_mode_defaults_to_fields() -> None:
+    node = make_node(status=QuestionNodeStatus.ASKED, covered=["goal_summary"])
+    service = make_service(node)
+
+    assert service._view(node, frozenset()).completion_mode == "FIELDS"
+
+
+def test_answer_node_is_not_completed_by_field_coverage() -> None:
+    node = make_node(
+        status=QuestionNodeStatus.ASKED,
+        covered=["goal_summary"],
+        completion_mode="ANSWER",
+    )
+    service = make_service(node)
+
+    service.update_coverage(
+        make_session(),
+        dimension_code=DimensionCode.GOAL_SCOPE,
+        covered_fields=set(EXPECTED),
+        critical_fields=frozenset(),
+    )
+
+    assert node.status == QuestionNodeStatus.ASKED.value
+    assert node.answer_coverage_json["missing_fields"] == []
+    assert node.answer_coverage_json["partial"] is False
+
+
+def test_mark_answered_advances_asked_answer_node_and_records_partial() -> None:
+    node = make_node(
+        status=QuestionNodeStatus.ASKED,
+        covered=REQUIRED,
+        completion_mode="ANSWER",
+    )
+    service = make_service(node)
+
+    service.mark_answered(make_session(), "Q-GOAL")
+
+    assert node.status == QuestionNodeStatus.ENOUGH_INFO.value
+    assert node.answer_coverage_json["partial"] is True
+    assert node.answer_coverage_json["missing_fields"] == [
+        "effective_period",
+        "success_criteria",
+    ]
+
+
+def test_mark_answered_ignores_ready_or_fields_nodes() -> None:
+    ready = make_node(
+        status=QuestionNodeStatus.READY,
+        completion_mode="ANSWER",
+        question_id="Q-READY",
+    )
+    fields = make_node(
+        status=QuestionNodeStatus.ASKED,
+        question_id="Q-FIELDS",
+    )
+    service = make_service(ready, fields)
+
+    service.mark_answered(make_session(), "Q-READY")
+    service.mark_answered(make_session(), "Q-FIELDS")
+
+    assert ready.status == QuestionNodeStatus.READY.value
+    assert fields.status == QuestionNodeStatus.ASKED.value

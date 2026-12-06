@@ -17,6 +17,7 @@ def node(
     position: int = 1,
     depends_on: tuple[str, ...] = (),
     coverage: float = 0.0,
+    completion_mode: str = "FIELDS",
 ) -> QuestionNodeView:
     return QuestionNodeView(
         question_id=question_id,
@@ -26,6 +27,7 @@ def node(
         position=position,
         depends_on=depends_on,
         coverage=coverage,
+        completion_mode=completion_mode,
     )
 
 
@@ -103,6 +105,29 @@ def test_asked_node_returns_missing_fields_as_follow_up() -> None:
     assert selection.main.question_id == "asked"
     assert selection.missing_fields == ("effective_period", "success_criteria")
     assert selection.is_follow_up is True
+    assert selection.reason == "AWAITING_ANSWER"
+    assert selection.main.completion_mode == "FIELDS"
+
+
+def test_asked_answer_node_does_not_emit_field_follow_up() -> None:
+    asked = QuestionNodeView(
+        question_id="asked-open",
+        dimension_code=DimensionCode.GOAL_SCOPE,
+        status=QuestionNodeStatus.ASKED,
+        priority=90,
+        position=1,
+        missing_fields=("success_criteria",),
+        follow_up_asks=1,
+        completion_mode="ANSWER",
+    )
+
+    selection = P.select_next((asked,))
+
+    assert selection is not None
+    assert selection.main.question_id == "asked-open"
+    assert selection.main.completion_mode == "ANSWER"
+    assert selection.missing_fields == ()
+    assert selection.is_follow_up is False
     assert selection.reason == "AWAITING_ANSWER"
 
 

@@ -1,0 +1,800 @@
+{
+  "template_code": "hospital_roster_general",
+  "version": "2.0.0",
+  "label_zh": "医院排班需求访谈脚本（11 阶段 / 60 题，含 FIELDS/ANSWER）",
+  "description": "按《医院医生、护士排班系统需求访谈手册（最终版）》提炼的单一通用访谈脚本：11 个阶段、60 个主问题，映射到既有 17 个维度；开放题回答即推进，结构化题按字段覆盖并定向追问。",
+  "dimensions": [
+    {
+      "dimension_code": "GOAL_SCOPE",
+      "label_zh": "1. 开场与范围",
+      "questions": [
+        {
+          "question_id": "Q-01-01",
+          "dimension_code": "GOAL_SCOPE",
+          "text_zh": "这次需求收集最想解决排班中的什么问题？请举一个最近发生的真实例子，说明当时的困难和影响。",
+          "priority": 1000,
+          "completion_mode": "ANSWER",
+          "required_fields": ["goal_summary"],
+          "expected_fields": ["goal_summary", "success_criteria"],
+          "depends_on": []
+        },
+        {
+          "question_id": "Q-01-02",
+          "dimension_code": "GOAL_SCOPE",
+          "text_zh": "这次要把哪些排班业务纳入范围？例如医生门诊出诊、医生病区/急诊值班、手术麻醉、护士病区轮班、特殊科室、医技值班；哪些本期不做，哪些以后再说？",
+          "priority": 990,
+          "completion_mode": "ANSWER",
+          "required_fields": ["scope_org_unit"],
+          "expected_fields": ["scope_org_unit", "goal_summary"],
+          "depends_on": []
+        },
+        {
+          "question_id": "Q-01-03",
+          "dimension_code": "GOAL_SCOPE",
+          "text_zh": "这次建设覆盖多长时间？一期计划什么时候上线？",
+          "priority": 980,
+          "completion_mode": "FIELDS",
+          "required_fields": ["effective_period"],
+          "expected_fields": ["effective_period", "scope_org_unit"],
+          "depends_on": []
+        },
+        {
+          "question_id": "Q-01-04",
+          "dimension_code": "GOAL_SCOPE",
+          "text_zh": "一期做到什么程度算成功？请给出可以判断的标准；另外有哪些内容明确不在本期范围？",
+          "priority": 970,
+          "completion_mode": "ANSWER",
+          "required_fields": ["success_criteria"],
+          "expected_fields": ["success_criteria", "goal_summary"],
+          "depends_on": []
+        }
+      ]
+    },
+    {
+      "dimension_code": "ROLES_DECISION",
+      "label_zh": "2.1 职责与决策",
+      "questions": [
+        {
+          "question_id": "Q-02-01",
+          "dimension_code": "ROLES_DECISION",
+          "text_zh": "医院目前谁统筹医生排班、谁统筹护士排班？医务处、护理部、科主任、护士长、排班员分别承担哪些职责？",
+          "priority": 960,
+          "completion_mode": "ANSWER",
+          "required_fields": ["role_code"],
+          "expected_fields": ["role_code", "decision_actor", "approver_role"],
+          "depends_on": []
+        },
+        {
+          "question_id": "Q-02-02",
+          "dimension_code": "ROLES_DECISION",
+          "text_zh": "是全院统一排班，还是各科室独立排班？排班规则由谁制定、谁审批？科室能否自行调整？",
+          "priority": 950,
+          "completion_mode": "ANSWER",
+          "required_fields": ["approver_role"],
+          "expected_fields": ["approver_role", "role_code"],
+          "depends_on": []
+        },
+        {
+          "question_id": "Q-02-03",
+          "dimension_code": "ROLES_DECISION",
+          "text_zh": "排班出现争议或人员不足时，由谁作最终决策？升级处理的路径是什么？",
+          "priority": 940,
+          "completion_mode": "ANSWER",
+          "required_fields": ["escalation_role"],
+          "expected_fields": ["escalation_role", "decision_actor"],
+          "depends_on": []
+        }
+      ]
+    },
+    {
+      "dimension_code": "CURRENT_PROCESS_PAIN_POINTS",
+      "label_zh": "2.2 现状流程复盘",
+      "questions": [
+        {
+          "question_id": "Q-02-04",
+          "dimension_code": "CURRENT_PROCESS_PAIN_POINTS",
+          "text_zh": "请以最近一次已经完成的排班为例，从启动、收集需求、初排、审核、发布到发布后调整，完整走一遍。",
+          "priority": 930,
+          "completion_mode": "ANSWER",
+          "required_fields": ["current_process_step"],
+          "expected_fields": ["current_process_step", "pain_point"],
+          "depends_on": []
+        },
+        {
+          "question_id": "Q-02-05",
+          "dimension_code": "CURRENT_PROCESS_PAIN_POINTS",
+          "text_zh": "现在排班用什么工具？Excel、纸质、现有系统还是微信？最耗时或最容易出错的环节是什么？排班人员是否固定，一个人负责多少科室、多少名人员？",
+          "priority": 920,
+          "completion_mode": "ANSWER",
+          "required_fields": ["pain_point"],
+          "expected_fields": ["pain_point", "current_process_step"],
+          "depends_on": []
+        }
+      ]
+    },
+    {
+      "dimension_code": "ORG_UNITS",
+      "label_zh": "3.1 组织与排班单元",
+      "questions": [
+        {
+          "question_id": "Q-03-01",
+          "dimension_code": "ORG_UNITS",
+          "text_zh": "请描述要排班的组织单元（院区、科室、病区、护理单元、小组）及其层级关系；排班的最小单元是什么？",
+          "priority": 910,
+          "completion_mode": "FIELDS",
+          "required_fields": ["org_unit_name"],
+          "expected_fields": ["org_unit_name", "org_unit_type", "staffing_unit"],
+          "depends_on": []
+        },
+        {
+          "question_id": "Q-03-02",
+          "dimension_code": "ORG_UNITS",
+          "text_zh": "排班颗粒度是“人—班次”，还是还要具体到“人—岗位—时段—地点—任务”？一个人一天是否可以有多个任务？是否允许跨科室、跨院区排班，需要什么审批？",
+          "priority": 900,
+          "completion_mode": "ANSWER",
+          "required_fields": ["staffing_unit"],
+          "expected_fields": ["staffing_unit", "org_unit_type"],
+          "depends_on": []
+        }
+      ]
+    },
+    {
+      "dimension_code": "STAFF_QUALIFICATIONS",
+      "label_zh": "3.2 人员与资质",
+      "questions": [
+        {
+          "question_id": "Q-03-03",
+          "dimension_code": "STAFF_QUALIFICATIONS",
+          "text_zh": "参与排班的人员有哪些岗位、职称、执业范围、院内授权和专科能力？请说明哪些岗位有硬性资质或授权要求，由哪个部门认定和维护。",
+          "priority": 890,
+          "completion_mode": "FIELDS",
+          "required_fields": ["required_qualification"],
+          "expected_fields": ["required_qualification", "position_code", "license_requirement"],
+          "depends_on": []
+        },
+        {
+          "question_id": "Q-03-04",
+          "dimension_code": "STAFF_QUALIFICATIONS",
+          "text_zh": "证书到期、授权暂停、培训未完成时，如何影响排班？新入职、规培、实习、进修、返聘、兼职、派遣人员的排班规则有什么不同？",
+          "priority": 880,
+          "completion_mode": "ANSWER",
+          "required_fields": ["license_requirement"],
+          "expected_fields": ["license_requirement", "required_qualification", "position_code"],
+          "depends_on": []
+        }
+      ]
+    },
+    {
+      "dimension_code": "AVAILABILITY_LEAVE",
+      "label_zh": "3.3 请休假与可用性",
+      "questions": [
+        {
+          "question_id": "Q-03-05",
+          "dimension_code": "AVAILABILITY_LEAVE",
+          "text_zh": "请假、培训、会议、进修等信息在哪里维护？人员最晚什么时候提交？排班前何时截止收集？",
+          "priority": 870,
+          "completion_mode": "FIELDS",
+          "required_fields": ["leave_request_deadline"],
+          "expected_fields": ["leave_request_deadline", "availability_window", "leave_rule"],
+          "depends_on": []
+        },
+        {
+          "question_id": "Q-03-06",
+          "dimension_code": "AVAILABILITY_LEAVE",
+          "text_zh": "哪些人员因休假、培训、会议、进修、体检或其他原因不可排班？这些信息如何进入排班可用性？请假是否先审批再影响排班？",
+          "priority": 860,
+          "completion_mode": "ANSWER",
+          "required_fields": ["availability_window"],
+          "expected_fields": ["availability_window", "leave_rule"],
+          "depends_on": []
+        }
+      ]
+    },
+    {
+      "dimension_code": "SCHEDULE_CYCLE_SHIFTS",
+      "label_zh": "4.1 排班周期与班次",
+      "questions": [
+        {
+          "question_id": "Q-04-01",
+          "dimension_code": "SCHEDULE_CYCLE_SHIFTS",
+          "text_zh": "排班周期是周、半月、月还是其他周期？是否存在不同科室使用不同周期？",
+          "priority": 850,
+          "completion_mode": "FIELDS",
+          "required_fields": ["schedule_cycle"],
+          "expected_fields": ["schedule_cycle"],
+          "depends_on": []
+        },
+        {
+          "question_id": "Q-04-02",
+          "dimension_code": "SCHEDULE_CYCLE_SHIFTS",
+          "text_zh": "目前有哪些班次或任务？请说明每个班次的名称、开始时间、结束时间、是否跨午夜，以及交接班重叠时间。",
+          "priority": 840,
+          "completion_mode": "FIELDS",
+          "required_fields": ["shift_code", "shift_start_time", "shift_end_time"],
+          "expected_fields": ["shift_code", "shift_start_time", "shift_end_time", "shift_duration_hours"],
+          "depends_on": []
+        },
+        {
+          "question_id": "Q-04-03",
+          "dimension_code": "SCHEDULE_CYCLE_SHIFTS",
+          "text_zh": "是固定轮班、周期轮班、弹性排班还是混合模式？是否存在长班、待命/备班、机动班？夜班如何定义，哪些时段算夜班？",
+          "priority": 830,
+          "completion_mode": "ANSWER",
+          "required_fields": ["night_shift_definition"],
+          "expected_fields": ["night_shift_definition", "shift_code", "schedule_cycle"],
+          "depends_on": []
+        },
+        {
+          "question_id": "Q-04-04",
+          "dimension_code": "SCHEDULE_CYCLE_SHIFTS",
+          "text_zh": "一个人同一天是否可以承担多个班次或任务？系统如何判断时间冲突？不同病区或科室是否允许配置自己的班次模板？",
+          "priority": 820,
+          "completion_mode": "ANSWER",
+          "required_fields": ["shift_code"],
+          "expected_fields": ["shift_code", "shift_duration_hours"],
+          "depends_on": []
+        }
+      ]
+    },
+    {
+      "dimension_code": "STAFFING_COVERAGE",
+      "label_zh": "4.2 人员配置与需求测算",
+      "questions": [
+        {
+          "question_id": "Q-04-05",
+          "dimension_code": "STAFFING_COVERAGE",
+          "text_zh": "每个班次、每个岗位最低需要多少人？目标人数是多少？是否有建议人数或上限人数？",
+          "priority": 810,
+          "completion_mode": "FIELDS",
+          "required_fields": ["minimum_staff", "required_headcount"],
+          "expected_fields": ["minimum_staff", "required_headcount"],
+          "depends_on": []
+        },
+        {
+          "question_id": "Q-04-06",
+          "dimension_code": "STAFFING_COVERAGE",
+          "text_zh": "人数需求依据什么确定？开放床位、实际占床、患者数量、护理级别、手术量、护理工作量，还是其他指标？",
+          "priority": 800,
+          "completion_mode": "ANSWER",
+          "required_fields": ["staff_to_patient_ratio"],
+          "expected_fields": ["staff_to_patient_ratio", "minimum_staff"],
+          "depends_on": []
+        },
+        {
+          "question_id": "Q-04-07",
+          "dimension_code": "STAFFING_COVERAGE",
+          "text_zh": "患者数量、床位使用率或护理级别变化时，谁决定增减人员？高峰、低峰、周末、节假日是否配置不同？人员不足时哪些岗位必须保障、哪些可以调整、谁批准？",
+          "priority": 790,
+          "completion_mode": "ANSWER",
+          "required_fields": ["minimum_staff"],
+          "expected_fields": ["minimum_staff", "required_headcount"],
+          "depends_on": []
+        }
+      ]
+    },
+    {
+      "dimension_code": "HARD_CONSTRAINTS",
+      "label_zh": "5.1 硬性约束",
+      "questions": [
+        {
+          "question_id": "Q-05-01",
+          "dimension_code": "HARD_CONSTRAINTS",
+          "text_zh": "最大连续工作天数或最大连续班次数是多少？最大连续夜班数是多少？",
+          "priority": 780,
+          "completion_mode": "FIELDS",
+          "required_fields": ["max_consecutive_shifts", "max_consecutive_nights"],
+          "expected_fields": ["max_consecutive_shifts", "max_consecutive_nights"],
+          "depends_on": []
+        },
+        {
+          "question_id": "Q-05-02",
+          "dimension_code": "HARD_CONSTRAINTS",
+          "text_zh": "班次之间至少需要休息多少小时？夜班后休息要求是什么？",
+          "priority": 770,
+          "completion_mode": "FIELDS",
+          "required_fields": ["min_rest_hours"],
+          "expected_fields": ["min_rest_hours"],
+          "depends_on": []
+        },
+        {
+          "question_id": "Q-05-03",
+          "dimension_code": "HARD_CONSTRAINTS",
+          "text_zh": "月最大工时是多少？法定休息和节假日规则是什么？这些要求依据哪份制度？",
+          "priority": 760,
+          "completion_mode": "FIELDS",
+          "required_fields": ["max_monthly_hours"],
+          "expected_fields": ["max_monthly_hours", "statutory_rest_rule"],
+          "depends_on": []
+        }
+      ]
+    },
+    {
+      "dimension_code": "SOFT_PREFERENCES_FAIRNESS",
+      "label_zh": "5.2 软性偏好与公平性",
+      "questions": [
+        {
+          "question_id": "Q-05-04",
+          "dimension_code": "SOFT_PREFERENCES_FAIRNESS",
+          "text_zh": "夜班、周末和法定节假日如何轮转？是否有每月夜班次数目标、上限或间隔要求？",
+          "priority": 750,
+          "completion_mode": "ANSWER",
+          "required_fields": ["night_rotation_rule"],
+          "expected_fields": ["night_rotation_rule", "fairness_rule"],
+          "depends_on": []
+        },
+        {
+          "question_id": "Q-05-05",
+          "dimension_code": "SOFT_PREFERENCES_FAIRNESS",
+          "text_zh": "医院如何衡量排班公平？是比较夜班次数、节假日次数、总工时、工作量，还是综合考虑岗位难度？不同岗位是否需要折算工作量？",
+          "priority": 740,
+          "completion_mode": "ANSWER",
+          "required_fields": ["fairness_rule"],
+          "expected_fields": ["fairness_rule", "preference_weight"],
+          "depends_on": []
+        },
+        {
+          "question_id": "Q-05-06",
+          "dimension_code": "SOFT_PREFERENCES_FAIRNESS",
+          "text_zh": "个人排班偏好如何提交，何时截止？希望休息日期、班次偏好、避免连续夜班等，哪些可以优先考虑？公平性与资质、业务覆盖发生冲突时，优先保证什么？",
+          "priority": 730,
+          "completion_mode": "ANSWER",
+          "required_fields": ["preference_weight"],
+          "expected_fields": ["preference_weight", "fairness_rule"],
+          "depends_on": []
+        }
+      ]
+    },
+    {
+      "dimension_code": "SCHEDULING_WORKFLOW",
+      "label_zh": "6.1 排班流程与发布",
+      "questions": [
+        {
+          "question_id": "Q-06-01",
+          "dimension_code": "SCHEDULING_WORKFLOW",
+          "text_zh": "排班表由谁初排、复核、审批和发布？审核重点是人员资格、人数、工时、休息，还是岗位组合？是否有不同层级的排班视图？",
+          "priority": 720,
+          "completion_mode": "ANSWER",
+          "required_fields": ["schedule_generation_step"],
+          "expected_fields": ["schedule_generation_step", "approval_step"],
+          "depends_on": []
+        },
+        {
+          "question_id": "Q-06-02",
+          "dimension_code": "SCHEDULING_WORKFLOW",
+          "text_zh": "排班通常提前多久发布？发布截止时间是什么时候？发布后是否冻结，冻结期内变更如何申请和审批？",
+          "priority": 710,
+          "completion_mode": "FIELDS",
+          "required_fields": ["publish_deadline"],
+          "expected_fields": ["publish_deadline", "approval_step"],
+          "depends_on": []
+        }
+      ]
+    },
+    {
+      "dimension_code": "PERMISSIONS_AUDIT_NOTIFICATIONS",
+      "label_zh": "6.2 权限、审计与通知",
+      "questions": [
+        {
+          "question_id": "Q-06-03",
+          "dimension_code": "PERMISSIONS_AUDIT_NOTIFICATIONS",
+          "text_zh": "医务处、护理部、科主任、护士长、普通员工、人事和信息科分别能查看、修改哪些排班？是否需要按院区、科室和人员范围隔离数据？",
+          "priority": 700,
+          "completion_mode": "ANSWER",
+          "required_fields": ["permission_rule"],
+          "expected_fields": ["permission_rule", "audit_requirement"],
+          "depends_on": []
+        },
+        {
+          "question_id": "Q-06-04",
+          "dimension_code": "PERMISSIONS_AUDIT_NOTIFICATIONS",
+          "text_zh": "需要哪些操作审计、敏感字段脱敏、导出审批和日志留存？排班和变更通过什么渠道通知，是否需要人员确认收到？",
+          "priority": 690,
+          "completion_mode": "ANSWER",
+          "required_fields": ["audit_requirement"],
+          "expected_fields": ["audit_requirement", "notification_channel", "permission_rule"],
+          "depends_on": []
+        }
+      ]
+    },
+    {
+      "dimension_code": "EXCEPTIONS_CHANGES",
+      "label_zh": "7. 异常、换班与应急补位",
+      "questions": [
+        {
+          "question_id": "Q-07-01",
+          "dimension_code": "EXCEPTIONS_CHANGES",
+          "text_zh": "最近一次临时请假或突发缺勤是什么情况？从发现到完成补位，具体经过了哪些步骤？",
+          "priority": 680,
+          "completion_mode": "ANSWER",
+          "required_fields": ["urgent_change_rule"],
+          "expected_fields": ["urgent_change_rule", "exception_escalation_rule"],
+          "depends_on": []
+        },
+        {
+          "question_id": "Q-07-02",
+          "dimension_code": "EXCEPTIONS_CHANGES",
+          "text_zh": "员工之间是否可以申请换班？换班双方需要满足哪些资质和休息规则？谁审批？",
+          "priority": 670,
+          "completion_mode": "ANSWER",
+          "required_fields": ["swap_rule"],
+          "expected_fields": ["swap_rule", "exception_escalation_rule"],
+          "depends_on": []
+        },
+        {
+          "question_id": "Q-07-03",
+          "dimension_code": "EXCEPTIONS_CHANGES",
+          "text_zh": "本科室无人可补时，是否有机动人员池或跨科室支援机制？谁批准调配？夜间、节假日和紧急情况下由谁启动？",
+          "priority": 660,
+          "completion_mode": "ANSWER",
+          "required_fields": ["exception_escalation_rule"],
+          "expected_fields": ["exception_escalation_rule", "urgent_change_rule"],
+          "depends_on": []
+        },
+        {
+          "question_id": "Q-07-04",
+          "dimension_code": "EXCEPTIONS_CHANGES",
+          "text_zh": "突发事件、患者量激增、床位开放或关闭时如何增减人员？临时变更是否有时限要求？系统无法自动找到合适人员时，是否需要给出候选人和不可用原因？",
+          "priority": 650,
+          "completion_mode": "ANSWER",
+          "required_fields": ["urgent_change_rule"],
+          "expected_fields": ["urgent_change_rule", "swap_rule"],
+          "depends_on": []
+        }
+      ]
+    },
+    {
+      "dimension_code": "GOAL_SCOPE",
+      "label_zh": "8.1 医生业务范围",
+      "questions": [
+        {
+          "question_id": "Q-08-01",
+          "dimension_code": "GOAL_SCOPE",
+          "text_zh": "医生排班具体纳入哪些业务：门诊出诊、住院/病区值班、急诊值班、手术或麻醉？哪些先做，哪些暂不纳入？",
+          "priority": 640,
+          "completion_mode": "ANSWER",
+          "required_fields": ["scope_org_unit"],
+          "expected_fields": ["scope_org_unit", "goal_summary"],
+          "depends_on": []
+        }
+      ]
+    },
+    {
+      "dimension_code": "SCHEDULE_CYCLE_SHIFTS",
+      "label_zh": "8.2 门诊出诊安排",
+      "questions": [
+        {
+          "question_id": "Q-08-02",
+          "dimension_code": "SCHEDULE_CYCLE_SHIFTS",
+          "text_zh": "门诊分为哪些类型（普通、专家、专病、特需、互联网）？出诊单元、上午/下午/晚间时段、诊室和号源如何安排？医生是否可以跨院区或多门诊单元出诊？",
+          "priority": 630,
+          "completion_mode": "ANSWER",
+          "required_fields": ["shift_code"],
+          "expected_fields": ["shift_code", "shift_start_time", "shift_end_time"],
+          "depends_on": []
+        }
+      ]
+    },
+    {
+      "dimension_code": "STAFF_QUALIFICATIONS",
+      "label_zh": "8.3 门诊资质与停替诊",
+      "questions": [
+        {
+          "question_id": "Q-08-03",
+          "dimension_code": "STAFF_QUALIFICATIONS",
+          "text_zh": "哪些专业、职称或资质的医生可以承担特定门诊？是否有授权或指定专家名单？停诊、替诊、加号和临时调整如何处理，是否需要通知已预约患者？",
+          "priority": 620,
+          "completion_mode": "ANSWER",
+          "required_fields": ["required_qualification"],
+          "expected_fields": ["required_qualification", "position_code"],
+          "depends_on": []
+        }
+      ]
+    },
+    {
+      "dimension_code": "SCHEDULE_CYCLE_SHIFTS",
+      "label_zh": "8.4 病区与急诊值班",
+      "questions": [
+        {
+          "question_id": "Q-08-04",
+          "dimension_code": "SCHEDULE_CYCLE_SHIFTS",
+          "text_zh": "住院/病区值班是否区分一线、二线、三线或其他层级？是否有医院总值班、医疗总值班、会诊值班或院内支援？",
+          "priority": 610,
+          "completion_mode": "ANSWER",
+          "required_fields": ["shift_code"],
+          "expected_fields": ["shift_code", "night_shift_definition"],
+          "depends_on": []
+        }
+      ]
+    },
+    {
+      "dimension_code": "STAFF_QUALIFICATIONS",
+      "label_zh": "8.5 值班资质与交接",
+      "questions": [
+        {
+          "question_id": "Q-08-05",
+          "dimension_code": "STAFF_QUALIFICATIONS",
+          "text_zh": "值班需要什么资质、专业背景、职称/年资或院内授权？到岗地点、响应时间、通讯要求和交接班记录有什么要求？规培或进修医师能否独立值班？",
+          "priority": 600,
+          "completion_mode": "ANSWER",
+          "required_fields": ["required_qualification"],
+          "expected_fields": ["required_qualification", "position_code"],
+          "depends_on": []
+        }
+      ]
+    },
+    {
+      "dimension_code": "HARD_CONSTRAINTS",
+      "label_zh": "8.6 值班协调与均衡",
+      "questions": [
+        {
+          "question_id": "Q-08-06",
+          "dimension_code": "HARD_CONSTRAINTS",
+          "text_zh": "值班与白天门诊、手术、查房、教学、会议之间如何协调？值班次数、夜班次数和节假日值班是否需要均衡统计？",
+          "priority": 590,
+          "completion_mode": "ANSWER",
+          "required_fields": ["max_consecutive_shifts"],
+          "expected_fields": ["max_consecutive_shifts", "statutory_rest_rule"],
+          "depends_on": []
+        }
+      ]
+    },
+    {
+      "dimension_code": "SCHEDULE_CYCLE_SHIFTS",
+      "label_zh": "9.1 护理班次",
+      "questions": [
+        {
+          "question_id": "Q-09-01",
+          "dimension_code": "SCHEDULE_CYCLE_SHIFTS",
+          "text_zh": "护理单元有哪些班次，例如白班、晚班、夜班、长白班、责任班、机动班？请说明名称、起止时间、是否跨午夜和交接重叠时间。",
+          "priority": 580,
+          "completion_mode": "FIELDS",
+          "required_fields": ["shift_code", "shift_start_time", "shift_end_time"],
+          "expected_fields": ["shift_code", "shift_start_time", "shift_end_time", "night_shift_definition"],
+          "depends_on": []
+        }
+      ]
+    },
+    {
+      "dimension_code": "STAFFING_COVERAGE",
+      "label_zh": "9.2 护理配置与动态调整",
+      "questions": [
+        {
+          "question_id": "Q-09-02",
+          "dimension_code": "STAFFING_COVERAGE",
+          "text_zh": "各班次最低、常规和高峰配置分别是多少名护士？需求依据开放床位、实际占床、患者数量、护理级别、护理工作量，还是其他指标？",
+          "priority": 570,
+          "completion_mode": "ANSWER",
+          "required_fields": ["minimum_staff"],
+          "expected_fields": ["minimum_staff", "required_headcount", "staff_to_patient_ratio"],
+          "depends_on": []
+        },
+        {
+          "question_id": "Q-09-03",
+          "dimension_code": "STAFFING_COVERAGE",
+          "text_zh": "患者数量、护理级别或床位使用率变化时，是否需要动态增减人员？由谁决定？特殊患者比例、危重患者数量、隔离或术后患者是否有额外人力要求？",
+          "priority": 560,
+          "completion_mode": "ANSWER",
+          "required_fields": ["staff_to_patient_ratio"],
+          "expected_fields": ["staff_to_patient_ratio", "minimum_staff"],
+          "depends_on": []
+        }
+      ]
+    },
+    {
+      "dimension_code": "STAFF_QUALIFICATIONS",
+      "label_zh": "9.3 护理能力与岗位准入",
+      "questions": [
+        {
+          "question_id": "Q-09-04",
+          "dimension_code": "STAFF_QUALIFICATIONS",
+          "text_zh": "护士是否按层级、职级、岗位胜任力或专科能力分层管理？ICU、急诊、手术室、产房、血透等岗位需要哪些专项培训、资格或授权？新护士是否需要与有经验的护士搭班？",
+          "priority": 550,
+          "completion_mode": "ANSWER",
+          "required_fields": ["required_qualification"],
+          "expected_fields": ["required_qualification", "position_code"],
+          "depends_on": []
+        }
+      ]
+    },
+    {
+      "dimension_code": "SOFT_PREFERENCES_FAIRNESS",
+      "label_zh": "9.4 夜班与公平",
+      "questions": [
+        {
+          "question_id": "Q-09-05",
+          "dimension_code": "SOFT_PREFERENCES_FAIRNESS",
+          "text_zh": "护士夜班如何轮转？是否有每月夜班次数目标、上限或均衡要求？连续工作天数、连续夜班和夜班后休息如何规定，依据哪份制度？",
+          "priority": 540,
+          "completion_mode": "ANSWER",
+          "required_fields": ["night_rotation_rule"],
+          "expected_fields": ["night_rotation_rule", "fairness_rule"],
+          "depends_on": []
+        }
+      ]
+    },
+    {
+      "dimension_code": "EXCEPTIONS_CHANGES",
+      "label_zh": "9.5 护理弹性调配",
+      "questions": [
+        {
+          "question_id": "Q-09-06",
+          "dimension_code": "EXCEPTIONS_CHANGES",
+          "text_zh": "护理部是否有机动护士、护理支援中心或跨病区弹性调配？夜间、节假日和紧急情况下由谁启动？跨科室支援时如何确认资质、交接责任和工作量归属？",
+          "priority": 530,
+          "completion_mode": "ANSWER",
+          "required_fields": ["urgent_change_rule"],
+          "expected_fields": ["urgent_change_rule", "exception_escalation_rule"],
+          "depends_on": []
+        }
+      ]
+    },
+    {
+      "dimension_code": "ORG_UNITS",
+      "label_zh": "10.1 特殊科室范围",
+      "questions": [
+        {
+          "question_id": "Q-10-01",
+          "dimension_code": "ORG_UNITS",
+          "text_zh": "哪些特殊科室需要单独考虑？例如 ICU、急诊、手术室、产房、血液透析、门诊护理、检验/影像等医技科室，以及多院区场景。",
+          "priority": 520,
+          "completion_mode": "ANSWER",
+          "required_fields": ["org_unit_name"],
+          "expected_fields": ["org_unit_name", "org_unit_type"],
+          "depends_on": []
+        }
+      ]
+    },
+    {
+      "dimension_code": "STAFF_QUALIFICATIONS",
+      "label_zh": "10.2 特殊科室岗位与资质",
+      "questions": [
+        {
+          "question_id": "Q-10-02",
+          "dimension_code": "STAFF_QUALIFICATIONS",
+          "text_zh": "对每个特殊科室，最特殊的岗位、班次和资质要求是什么？哪些任务不能由其他岗位代替？",
+          "priority": 510,
+          "completion_mode": "ANSWER",
+          "required_fields": ["required_qualification"],
+          "expected_fields": ["required_qualification", "position_code"],
+          "depends_on": []
+        }
+      ]
+    },
+    {
+      "dimension_code": "EXCEPTIONS_CHANGES",
+      "label_zh": "10.3 特殊科室应急",
+      "questions": [
+        {
+          "question_id": "Q-10-03",
+          "dimension_code": "EXCEPTIONS_CHANGES",
+          "text_zh": "特殊科室临时缺人时的应急方案是什么？是否需要独立的排班模板和独立规则集？",
+          "priority": 500,
+          "completion_mode": "ANSWER",
+          "required_fields": ["exception_escalation_rule"],
+          "expected_fields": ["exception_escalation_rule", "urgent_change_rule"],
+          "depends_on": []
+        }
+      ]
+    },
+    {
+      "dimension_code": "DATA_INTEGRATIONS",
+      "label_zh": "11.1 现有系统与主数据",
+      "questions": [
+        {
+          "question_id": "Q-11-01",
+          "dimension_code": "DATA_INTEGRATIONS",
+          "text_zh": "医院目前使用哪些相关系统？例如 HIS、HR、人事、考勤、OA、请假、门诊预约、手术麻醉、护理管理和消息平台。",
+          "priority": 490,
+          "completion_mode": "ANSWER",
+          "required_fields": ["source_system"],
+          "expected_fields": ["source_system", "data_owner"],
+          "depends_on": []
+        },
+        {
+          "question_id": "Q-11-02",
+          "dimension_code": "DATA_INTEGRATIONS",
+          "text_zh": "人员、科室、岗位、资质、请假和工作量数据分别在哪个系统维护？哪个系统是人员和组织主数据的权威来源？是否有统一人员唯一标识？",
+          "priority": 480,
+          "completion_mode": "ANSWER",
+          "required_fields": ["data_owner"],
+          "expected_fields": ["data_owner", "source_system"],
+          "depends_on": []
+        },
+        {
+          "question_id": "Q-11-03",
+          "dimension_code": "DATA_INTEGRATIONS",
+          "text_zh": "数据是实时同步、定时同步还是人工导入？是否有 API、数据库视图或文件接口？外部系统不可用或同步失败时如何处理？排班结果需要回写哪些系统？",
+          "priority": 470,
+          "completion_mode": "ANSWER",
+          "required_fields": ["integration_direction"],
+          "expected_fields": ["integration_direction", "source_system", "data_owner"],
+          "depends_on": []
+        }
+      ]
+    },
+    {
+      "dimension_code": "NON_FUNCTIONAL_ROLLOUT",
+      "label_zh": "11.2 部署与运行要求",
+      "questions": [
+        {
+          "question_id": "Q-11-04",
+          "dimension_code": "NON_FUNCTIONAL_ROLLOUT",
+          "text_zh": "系统部署要求是什么：院内部署、专有云还是其他模式？是否需要统一身份认证和单点登录？是否需要符合医院网络安全、等级保护、密码和采购要求？",
+          "priority": 460,
+          "completion_mode": "ANSWER",
+          "required_fields": ["rollout_scope"],
+          "expected_fields": ["rollout_scope", "availability_target"],
+          "depends_on": []
+        },
+        {
+          "question_id": "Q-11-05",
+          "dimension_code": "NON_FUNCTIONAL_ROLLOUT",
+          "text_zh": "系统可用性、备份、灾备、故障恢复和性能并发要求是什么？由哪个部门确认？",
+          "priority": 450,
+          "completion_mode": "ANSWER",
+          "required_fields": ["availability_target"],
+          "expected_fields": ["availability_target", "performance_target", "rollout_scope"],
+          "depends_on": []
+        }
+      ]
+    },
+    {
+      "dimension_code": "REPORTS_METRICS",
+      "label_zh": "11.3 报表与指标",
+      "questions": [
+        {
+          "question_id": "Q-11-06",
+          "dimension_code": "REPORTS_METRICS",
+          "text_zh": "需要哪些个人、科室、院区和全院报表？例如排班表、工时、夜班、节假日和工作量统计。每张报表的指标口径和查看频次是什么？",
+          "priority": 440,
+          "completion_mode": "ANSWER",
+          "required_fields": ["report_name"],
+          "expected_fields": ["report_name", "metric_definition", "report_frequency"],
+          "depends_on": []
+        }
+      ]
+    },
+    {
+      "dimension_code": "CURRENT_PROCESS_PAIN_POINTS",
+      "label_zh": "11.4 痛点量化",
+      "questions": [
+        {
+          "question_id": "Q-11-07",
+          "dimension_code": "CURRENT_PROCESS_PAIN_POINTS",
+          "text_zh": "在排班效率、数据分散、人员匹配、岗位覆盖、排班冲突、公平性、变更通知、管理决策和业务连续性中，最痛的三个问题是什么？请说明发生频率、影响范围、后果和目前耗时。",
+          "priority": 430,
+          "completion_mode": "ANSWER",
+          "required_fields": ["pain_point"],
+          "expected_fields": ["pain_point", "current_process_step"],
+          "depends_on": []
+        }
+      ]
+    },
+    {
+      "dimension_code": "PRIORITY_ACCEPTANCE",
+      "label_zh": "11.5 一期优先级与验收",
+      "questions": [
+        {
+          "question_id": "Q-11-08",
+          "dimension_code": "PRIORITY_ACCEPTANCE",
+          "text_zh": "如果一期只能做 3–5 项能力，您选哪些？哪些可以继续人工处理，哪些必须与既有系统对接，哪些不允许系统自动决策、必须由管理人员审批？",
+          "priority": 420,
+          "completion_mode": "ANSWER",
+          "required_fields": ["priority"],
+          "expected_fields": ["priority", "acceptance_criterion"],
+          "depends_on": []
+        },
+        {
+          "question_id": "Q-11-09",
+          "dimension_code": "PRIORITY_ACCEPTANCE",
+          "text_zh": "一期验收指标选哪些？例如排班制作耗时、岗位覆盖率、硬约束违规数、资质匹配率、发布后变更率、临时补位时间、公平性和通知及时率。请说明基线和目标。",
+          "priority": 410,
+          "completion_mode": "ANSWER",
+          "required_fields": ["acceptance_criterion"],
+          "expected_fields": ["acceptance_criterion", "priority"],
+          "depends_on": []
+        }
+      ]
+    }
+  ]
+}

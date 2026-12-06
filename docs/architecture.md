@@ -114,7 +114,7 @@ infrastructure/              SQLAlchemy models/repositories, auth, DLP, audit,
   `REDIRECT_LLM`（`OFF_TOPIC`/`OUT_OF_SCOPE`）、`SUBSTANTIVE_LLM`（其余）。
   `NONE` 在 fallback/LLM 之前短路。
 - substantive 回复由 `AssistantReplyService` 调用 LLM（prompt code
-  `assistant_reply/v1.4.0`）；回复先确认理解，再围绕本轮主问题展开。
+  `assistant_reply/v1.5.0`）；回复先确认理解，再围绕本轮主问题展开。
 - redirect/explain 使用 `redirect_reply/v1.1.0`：OFF_TOPIC 简短回应后拉回；
   OUT_OF_SCOPE 先说明边界（不执行真实排班、审批发布或写生产系统，不承诺记录）
   再拉回；ASK_QUESTION 解释概念/产品能力后拉回。连续跑题次数从最近分析派生，
@@ -122,14 +122,17 @@ infrastructure/              SQLAlchemy models/repositories, auth, DLP, audit,
 - 回复允许同一主问题的多个问句/备选（如“A？还是 B？”），不再限制问号数量；
   确认句必须用陈述句。`AssistantReplyValidator` 保留 `used_question_id`、
   grounding、DLP 与状态断言校验，不做问号计数；substantive 回复的
-  `referenced_values` 必须出现在回复文本，文本中的 `REQ-编号` 必须来自允许台账。
+  `referenced_values` 必须来自 allowed_values，但允许正文自然改写（不要求逐字出现）；
+  文本中的 `REQ-编号` 必须来自允许台账。
 - redirect/explain 回复不引用业务字段值，`referenced_values` 保持空数组；
   validator 不对该类回复做业务值 grounding 拒绝，但仍检查 DLP、禁止状态断言
-  与问题归属。
+  与问题归属。redirect/explain 的 LLM 回复若 `used_question_id` 等于本轮计划主问题，
+  则该问题被标记为 `ASKED`；只使用锚点或未实际提问时保持计划状态不变。
 - 存在待补充字段时，LLM 只追问排序第一的缺失字段，不重复完整主问题；回复提案
   通过 `asked_missing_field` 声明追问字段 code，validator 校验该 code 而不是
   要求文本逐字出现字段标签。`ResponseComposer` 回退模板同样只问第一个缺失字段，
-  且不输出“已记录 N 个维度信息”或原始字段 code。
+  且不输出“已记录 N 个维度信息”或原始字段 code；计划问题 fallback 直接使用问题
+  文本，不再拼接“我先确认一个问题”。
 - 单次超时 10 秒，最多 2 次尝试；超时/瞬时错误重试一次；仍失败或校验不通过时
   回退 `ResponseComposer` 模板，消息仍可 `COMPLETED`。
 - `SENSITIVE_PRIVACY` 保持确定性话术；redirect/explain 失败回退固定话术；
