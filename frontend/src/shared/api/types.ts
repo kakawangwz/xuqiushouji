@@ -368,23 +368,6 @@ export interface DeletionRequestDto {
   updated_at: string;
 }
 
-export interface SessionRestore {
-  session: SessionDetail;
-  messages: MessageDto[];
-  requirements: RequirementSummary[];
-  question_plan: QuestionPlan;
-  latest_report: ReportSummary | null;
-  consistency: {
-    message_order_contiguous: boolean;
-    unprocessed_input_count: number;
-    failed_final_count: number;
-    open_clarification_count: number;
-    session_revision: number;
-    question_plan_revision: number;
-    latest_report_version: number | null;
-    consistent: boolean;
-  };
-}
 
 export interface TemplateSummary {
   template_code: string;

@@ -98,7 +98,7 @@ class AssistantReplyRequest:
 class AssistantReplyOutcome:
     text: str | None
     content_status: str
-    source: str  # LLM | FALLBACK | SAFETY | PRODUCT_HELP | NONE
+    source: str  # LLM | FALLBACK | SAFETY | ASK_QUESTION | NONE
     prompt_code: str = "assistant_reply"
     asked_question_id: str | None = None
     attempts: tuple[ReplyAttempt, ...] = field(default_factory=tuple)

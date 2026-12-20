@@ -21,6 +21,7 @@ from apps.api.routers import (
     auth,
     conflicts,
     dev_auth,
+    dev_reports,
     events,
     follow_ups,
     health,
@@ -125,6 +126,8 @@ def create_app() -> FastAPI:
         app.include_router(router, prefix=api_prefix)
     if settings.dev_auto_login_allowed:
         app.include_router(dev_auth.router, prefix=api_prefix)
+    if settings.app_env in {"local", "test"}:
+        app.include_router(dev_reports.router, prefix=api_prefix)
     logger.info(
         "api.dev_auto_login",
         enabled=settings.dev_auto_login_allowed,

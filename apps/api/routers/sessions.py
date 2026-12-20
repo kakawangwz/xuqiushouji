@@ -1,4 +1,4 @@
-"""Session lifecycle, controls, restore (US1/US4/US7)."""
+"""Session lifecycle read endpoints (US1)."""
 
 from __future__ import annotations
 
@@ -9,13 +9,10 @@ from fastapi import APIRouter, Depends, Header, Query, Request, status
 from apps.api.dependencies import RequestContext, ctx, request_id_of
 from roster_agent.application.dto.api_models import (
     CreateSessionRequest,
-    PatchSessionRequest,
-    SessionControlRequest,
     SessionCreatedResponse,
     SessionDetail,
     SessionListResponse,
 )
-from roster_agent.application.dto.session_restore import SessionRestoreResponse
 
 router = APIRouter(prefix="/sessions", tags=["sessions"])
 
@@ -56,40 +53,3 @@ def list_sessions(
 @router.get("/{session_id}", response_model=SessionDetail)
 def get_session(session_id: uuid.UUID, context: RequestContext = Depends(ctx)) -> SessionDetail:
     return context.services.session_service.detail(context.principal, session_id)
-
-
-@router.patch("/{session_id}", response_model=SessionDetail)
-def patch_session(
-    session_id: uuid.UUID,
-    payload: PatchSessionRequest,
-    request: Request,
-    context: RequestContext = Depends(ctx),
-) -> SessionDetail:
-    return context.services.session_service.patch(
-        context.principal,
-        session_id,
-        payload,
-        request_id=request_id_of(request),
-        source_ip=request.client.host if request.client else None,
-    )
-
-
-@router.post("/{session_id}/controls", response_model=SessionDetail)
-def control_session(
-    session_id: uuid.UUID,
-    payload: SessionControlRequest,
-    request: Request,
-    context: RequestContext = Depends(ctx),
-) -> SessionDetail:
-    return context.services.session_service.control(
-        context.principal,
-        session_id,
-        payload,
-        request_id=request_id_of(request),
-        source_ip=request.client.host if request.client else None,
-    )
-
-
-@router.get("/{session_id}/restore", response_model=SessionRestoreResponse)
-def restore_session(session_id: uuid.UUID, context: RequestContext = Depends(ctx)) -> SessionRestoreResponse:
-    return context.services.session_service.restore(context.principal, session_id)

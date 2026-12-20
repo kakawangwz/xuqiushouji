@@ -18,8 +18,6 @@ def _message_block(message_text: str) -> list[str]:
 def render_reply_user_content(request: AssistantReplyGenerationRequest) -> str:
     if request.reply_mode in {"REDIRECT", "ASK_QUESTION"}:
         mode = request.primary_intent
-        if mode == "PRODUCT_HELP":
-            mode = "ASK_QUESTION"
         if mode not in {"OFF_TOPIC", "OUT_OF_SCOPE", "ASK_QUESTION"}:
             mode = request.reply_mode
         lines = [

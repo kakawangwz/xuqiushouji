@@ -18,9 +18,12 @@ from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Any
 
+from roster_agent.application.dto.analysis_proposal import RequirementAction
 from roster_agent.application.dto.api_models import (
     ConfirmRequirementRequest,
+    ResolveConflictRequest,
     SessionControlRequest,
+    StatusCommandRequest,
     WithdrawRequirementRequest,
 )
 from roster_agent.application.dto.reply import (
@@ -57,11 +60,14 @@ from roster_agent.domain.enums import (
     AnalysisStatus,
     ConfirmationDecision,
     ConfirmationMethod,
+    ConflictResolutionDecision,
+    FollowUpStatus,
     Intent,
     MessageProcessingStatus,
     QuestionNodeStatus,
     QuestionPlanAction,
     ReportType,
+    RequirementActionKind,
     RequirementStatus,
     SenderType,
     SessionControlCommand,
@@ -262,13 +268,26 @@ class AgentOrchestrator:
             session=session,
             message=message,
             proposal=pipeline.proposal,
+            analysis=analysis,
+            pipeline=pipeline,
+            field_rows=field_rows,
         )
         performed_actions = list(performed_actions_list)
+        action_clarification, action_performed = self._apply_requirement_actions(
+            session=session,
+            message=message,
+            proposal=pipeline.proposal,
+        )
+        performed_actions.extend(action_performed)
+        if action_clarification is not None:
+            priority_question = action_clarification
         question_kind = "PLANNED"
         discrepancy_block: tuple[str, str, str] | None = None
-        if priority_question is not None and priority_question[0] is None:
+        pending = session.pending_action_json or {}
+        if priority_question is not None and pending.get("kind") == "CONFLICT":
+            question_kind = "CONFLICT"
+        elif priority_question is not None and priority_question[0] is None:
             question_kind = "DISCREPANCY"
-            pending = session.pending_action_json or {}
             if pending.get("kind") == "DISCREPANCY":
                 discrepancy_block = (
                     str(pending.get("field_label") or pending.get("field_code") or ""),
@@ -277,7 +296,8 @@ class AgentOrchestrator:
                 )
         capture_results: dict[uuid.UUID, CaptureResult] = {}
         changed: set[uuid.UUID] = set()
-        for command in pipeline.commands:
+        commands = () if action_clarification is not None else pipeline.commands
+        for command in commands:
             if command.kind is CommandKind.CAPTURE_FIELDS and command.dimension is not None:
                 rows = [
                     field_rows[(command.dimension.value, item.field_code, item.source_start_utf16)]
@@ -517,12 +537,36 @@ class AgentOrchestrator:
         session: Session,
         message: Message,
         proposal: Any,
+        analysis: MessageAnalysis,
+        pipeline: Any,
+        field_rows: dict[tuple[str, str, int], ExtractedField],
     ) -> tuple[tuple[str | None, str] | None, tuple[str, ...]]:
         intents = set(proposal.all_intents())
         pending = session.pending_action_json
         if pending:
             kind = str(pending.get("kind"))
-            if kind == "DISCREPANCY":
+            if kind == "CONFLICT":
+                if Intent.RESOLVE_CONFLICT in intents and proposal.conflict_resolution is not None:
+                    actions = self._execute_conflict_resolution(
+                        session,
+                        message,
+                        pending,
+                        proposal,
+                        analysis=analysis,
+                        pipeline=pipeline,
+                        field_rows=field_rows,
+                    )
+                    session.pending_action_json = None
+                    self.sessions.touch(session)
+                    return None, actions
+                if Intent.RESOLVE_CONFLICT in intents:
+                    return self._pending_conflict_question(pending), ()
+                if intents & self._PENDING_BUSINESS_INTENTS:
+                    session.pending_action_json = None
+                    self.sessions.touch(session)
+                else:
+                    return None, ()
+            elif kind == "DISCREPANCY":
                 if Intent.CONFIRM_REQUIREMENT in intents:
                     decision = proposal.confirmation_decision
                     if decision is ConfirmationDecision.CONFIRM:
@@ -601,6 +645,256 @@ class AgentOrchestrator:
         if Intent.CONFIRM_REQUIREMENT in intents:
             return self._request_pending_action(session, message, proposal, "CONFIRM"), ()
         return None, ()
+
+    @staticmethod
+    def _pending_conflict_question(pending: dict) -> tuple[None, str]:
+        return (
+            None,
+            str(pending.get("question") or "请明确选择保留哪一条需求，或给出替代方案。"),
+        )
+
+    def _set_conflict_pending(self, session: Session, message: Message, conflict: Any, links: Any) -> None:
+        participants: list[dict[str, Any]] = []
+        for link in links:
+            requirement = self.requirements.requirements.get(session.tenant_id, link.requirement_id)
+            if requirement is None:
+                continue
+            participants.append(
+                {
+                    "requirement_id": str(requirement.id),
+                    "display_no": requirement.display_no,
+                    "version_no": requirement.current_version,
+                }
+            )
+        if not participants:
+            return
+        session.pending_action_json = {
+            "kind": "CONFLICT",
+            "conflict_id": str(conflict.id),
+            "question": conflict.resolution_question,
+            "participants": participants,
+            "created_at": datetime.now(UTC).isoformat(),
+            "source_message_id": str(message.id),
+        }
+        self.sessions.touch(session)
+
+    def _execute_conflict_resolution(
+        self,
+        session: Session,
+        message: Message,
+        pending: dict,
+        proposal: Any,
+        *,
+        analysis: MessageAnalysis,
+        pipeline: Any,
+        field_rows: dict[tuple[str, str, int], ExtractedField],
+    ) -> tuple[str, ...]:
+        principal = self._principal_for(session, message)
+        if principal is None:
+            raise DomainError("Cannot resolve conflict without a principal")
+        resolution = proposal.conflict_resolution
+        if resolution is None:
+            raise DomainError("Conflict resolution is missing")
+        participants = list(pending.get("participants") or [])
+        if not participants:
+            raise DomainError("Pending conflict has no participants")
+        chosen = None
+        if resolution.decision is ConflictResolutionDecision.KEEP_PARTICIPANT:
+            chosen = next(
+                (item for item in participants if item["display_no"] == resolution.chosen_display_no),
+                None,
+            )
+        else:
+            chosen = next(
+                (item for item in participants if item["display_no"] == resolution.chosen_display_no),
+                participants[0],
+            )
+        if chosen is None:
+            raise DomainError("Chosen conflict participant is not pending")
+        expected_versions = {str(item["requirement_id"]): int(item["version_no"]) for item in participants}
+        summary = resolution.summary or f"按 {chosen['display_no']} 处理"
+        self.conflicts.resolve(
+            principal,
+            uuid.UUID(str(pending["conflict_id"])),
+            ResolveConflictRequest(
+                resolution_summary=summary,
+                resulting_requirement_ids=[str(chosen["requirement_id"])],
+                expected_versions=expected_versions,
+            ),
+        )
+        actions: list[str] = ["CONFLICT"]
+        if resolution.decision is ConflictResolutionDecision.KEEP_PARTICIPANT:
+            for item in participants:
+                if item["requirement_id"] == chosen["requirement_id"]:
+                    continue
+                self.requirements.withdraw(
+                    principal,
+                    uuid.UUID(str(item["requirement_id"])),
+                    WithdrawRequirementRequest(
+                        expected_version=int(item["version_no"]),
+                        reason="冲突解决未选中",
+                    ),
+                )
+                actions.append("WITHDRAW")
+
+        chosen_requirement = self.requirements.load_for_worker(
+            session.tenant_id, uuid.UUID(str(chosen["requirement_id"]))
+        )
+        if chosen_requirement is not None and pipeline.fields:
+            grouped: dict[str, list[Any]] = {}
+            for item in pipeline.fields:
+                grouped.setdefault(item.dimension, []).append(item)
+            rows = [
+                field_rows[(item.dimension, item.field_code, item.source_start_utf16)]
+                for item in grouped.get(chosen_requirement.dimension_code, [])
+                if (item.dimension, item.field_code, item.source_start_utf16) in field_rows
+            ]
+            if rows:
+                self.requirements.capture_dimension_with_discrepancies(
+                    session=session,
+                    message=message,
+                    analysis=analysis,
+                    fields=rows,
+                    target=chosen_requirement,
+                )
+                chosen_requirement = self.requirements.load_for_worker(
+                    session.tenant_id, uuid.UUID(str(chosen["requirement_id"]))
+                )
+        if chosen_requirement is not None and self.requirements.auto_confirm_user_statement(
+            session=session,
+            message=message,
+            requirement=chosen_requirement,
+        ):
+            actions.append("AUTO_CONFIRM")
+        return tuple(actions)
+
+    def _apply_requirement_actions(
+        self,
+        *,
+        session: Session,
+        message: Message,
+        proposal: Any,
+    ) -> tuple[tuple[str | None, str] | None, tuple[str, ...]]:
+        actions: tuple[RequirementAction, ...] = tuple(proposal.requirement_actions or ())
+        if not actions:
+            return None, ()
+        principal = self._principal_for(session, message)
+        if principal is None:
+            return ("Q-REQUIREMENT-ACTION", "暂时无法处理这条需求动作，请稍后再试。"), ()
+        by_display = {
+            row.display_no: row
+            for row in self.requirements.requirements.list_for_session(session.tenant_id, session.id)
+        }
+        status_targets = {
+            RequirementActionKind.DEFER: RequirementStatus.DEFERRED,
+            RequirementActionKind.SKIP: RequirementStatus.SKIPPED,
+            RequirementActionKind.NOT_APPLICABLE: RequirementStatus.NOT_APPLICABLE,
+            RequirementActionKind.FOLLOW_UP: RequirementStatus.FOLLOW_UP,
+        }
+        resolved: list[tuple[RequirementAction, Requirement, Any]] = []
+        for action in actions:
+            requirement = by_display.get(action.display_no)
+            if requirement is None or RequirementStatus(requirement.status) not in ACTIVE_STATUSES:
+                return (
+                    "Q-REQUIREMENT-ACTION",
+                    f"没有找到可选中的 {action.display_no}，请确认要操作哪一条需求。",
+                ), ()
+            target_status = status_targets.get(action.action)
+            if (
+                target_status is not None
+                and target_status is not RequirementStatus.FOLLOW_UP
+                and not can_transition(RequirementStatus(requirement.status), target_status)
+            ):
+                return (
+                    "Q-REQUIREMENT-ACTION",
+                    f"{requirement.display_no} 当前状态不能执行该动作。",
+                ), ()
+            if action.action in {
+                RequirementActionKind.RESOLVE_FOLLOW_UP,
+                RequirementActionKind.CANCEL_FOLLOW_UP,
+            }:
+                assert action.follow_up_type is not None
+                rows = self.follow_ups.open_for_type(session.tenant_id, requirement.id, action.follow_up_type)
+                if not rows:
+                    return (
+                        "Q-REQUIREMENT-ACTION",
+                        f"{requirement.display_no} 没有该类型的待处理事项。",
+                    ), ()
+            resolved.append((action, requirement, target_status))
+
+        performed: list[str] = []
+        for action, requirement, target_status in resolved:
+            if action.action in {
+                RequirementActionKind.DEFER,
+                RequirementActionKind.SKIP,
+                RequirementActionKind.NOT_APPLICABLE,
+            }:
+                assert target_status is not None
+                self.requirements.status_command(
+                    principal,
+                    requirement.id,
+                    StatusCommandRequest(
+                        expected_version=requirement.current_version,
+                        target_status=target_status,
+                        reason=action.reason,
+                    ),
+                )
+                performed.append(action.action.value)
+            elif action.action is RequirementActionKind.FOLLOW_UP:
+                assert action.follow_up_type is not None
+                self.follow_ups.ensure_for_type(
+                    session,
+                    requirement,
+                    follow_up_type=action.follow_up_type,
+                    todo=f"{requirement.display_no} 需要跟进：{action.reason}",
+                )
+                if can_transition(RequirementStatus(requirement.status), RequirementStatus.FOLLOW_UP):
+                    self.requirements.status_command(
+                        principal,
+                        requirement.id,
+                        StatusCommandRequest(
+                            expected_version=requirement.current_version,
+                            target_status=RequirementStatus.FOLLOW_UP,
+                            reason=action.reason,
+                        ),
+                    )
+                performed.append(action.action.value)
+            else:
+                assert action.follow_up_type is not None
+                target = (
+                    FollowUpStatus.RESOLVED
+                    if action.action is RequirementActionKind.RESOLVE_FOLLOW_UP
+                    else FollowUpStatus.CANCELLED
+                )
+                self.follow_ups.update_status_for_type(
+                    principal,
+                    requirement.id,
+                    follow_up_type=action.follow_up_type,
+                    target_status=target,
+                )
+                self.audit.record(
+                    tenant_id=session.tenant_id,
+                    actor_user_id=message.actor_user_id,
+                    action="follow_up.updated",
+                    resource_type="REQUIREMENT",
+                    resource_id=requirement.id,
+                    after={
+                        "follow_up_type": action.follow_up_type.value,
+                        "status": target.value,
+                    },
+                )
+                self.events.emit(
+                    session,
+                    "requirement.updated",
+                    {
+                        "requirement_id": str(requirement.id),
+                        "display_no": requirement.display_no,
+                        "version_no": requirement.current_version,
+                        "changed_fields": ["follow_up"],
+                    },
+                )
+                performed.append(action.action.value)
+        return None, tuple(performed)
 
     @staticmethod
     def _pending_failure_question(kind: str) -> tuple[str, str]:
@@ -951,10 +1245,23 @@ class AgentOrchestrator:
         discrepancy_block: tuple[str, str, str] | None = None,
         performed_actions: tuple[str, ...] = (),
     ) -> None:
-        conflict_question = self.conflicts.open_conflict_question(session)
+        pending = session.pending_action_json or {}
+        conflict_question: str | None = None
+        if pending.get("kind") == "CONFLICT":
+            conflict_question = str(pending.get("question") or "")
+        elif priority_question is None:
+            found = self.conflicts.open_high_conflict(session)
+            if found is not None:
+                conflict, links = found
+                self._set_conflict_pending(session, message, conflict, links)
+                conflict_question = conflict.resolution_question
         selection = self.question_plans.next_question(session, critical_fields=CRITICAL_FIELD_CODES)
         intents = set(pipeline.proposal.all_intents())
-        missing_reply_fields = () if priority_question is not None else self._missing_reply_fields(selection)
+        missing_reply_fields = (
+            ()
+            if priority_question is not None or conflict_question
+            else self._missing_reply_fields(selection)
+        )
         fallback = self.composer.compose(
             session_status=session.status,
             intents=intents,
@@ -964,12 +1271,19 @@ class AgentOrchestrator:
             missing_field_labels=tuple(field.label_zh or field.field_code for field in missing_reply_fields),
             priority_question=priority_question,
         )
-        question_id = (
-            priority_question[0] if priority_question else (selection.main.question_id if selection else None)
-        )
-        question_text = (
-            priority_question[1] if priority_question else (selection.main.text_zh if selection else None)
-        )
+        if conflict_question is not None and priority_question is None:
+            question_id = None
+            question_text = conflict_question
+            question_kind = "CONFLICT"
+        else:
+            question_id = (
+                priority_question[0]
+                if priority_question
+                else (selection.main.question_id if selection else None)
+            )
+            question_text = (
+                priority_question[1] if priority_question else (selection.main.text_zh if selection else None)
+            )
         ledger = self.context_builder.build(
             tenant_id=session.tenant_id,
             session_id=session.id,
@@ -1115,23 +1429,6 @@ class AgentOrchestrator:
             "agent.message.completed",
             {"message_id": str(assistant.id), "content": outcome.text},
         )
-
-    @staticmethod
-    def _operation_types(intents: set[Intent]) -> tuple[str, ...]:
-        mapping = {
-            Intent.ADD_REQUIREMENT: "CREATE",
-            Intent.MODIFY_REQUIREMENT: "UPDATE",
-            Intent.WITHDRAW_REQUIREMENT: "WITHDRAW",
-            Intent.CONFIRM_REQUIREMENT: "CONFIRM_SUGGESTION",
-            Intent.DEFER: "DEFER",
-            Intent.SKIP: "SKIP",
-            Intent.LISTEN: "LISTEN",
-            Intent.PAUSE_LISTEN: "LISTEN",
-            Intent.ASK_QUESTION: "ASK_QUESTION",
-            Intent.REPORT: "REPORT",
-            Intent.CLOSE_SESSION: "CLOSE",
-        }
-        return tuple(sorted({mapping[intent] for intent in intents if intent in mapping}))
 
     def _complete_message(
         self, session: Session, message: Message, job: ProcessingJob, now: datetime

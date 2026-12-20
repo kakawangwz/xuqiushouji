@@ -67,7 +67,6 @@ VERIFIER_SETTABLE_STATUSES: frozenset[AuthorityStatus] = frozenset(
 
 def allows_user_statement_confirmation(
     *,
-    requirement_type: RequirementType,
     status: RequirementStatus,
     field_statuses: tuple[str, ...],
     has_discrepancy: bool,
@@ -75,12 +74,12 @@ def allows_user_statement_confirmation(
 ) -> bool:
     """USER_STATEMENT auto-confirmation eligibility.
 
-    Only non-normative PAIN_POINT/GOAL, TO_CONFIRM, no ambiguous field, no
-    discrepancy, and a real user actor.  Confidence is never a positive gate.
+    Any requirement type in ``TO_CONFIRM`` is eligible when the user actor is
+    present, no field is ambiguous, and the update is not a discrepancy.
+    Confidence is never a positive gate.  Confirmation still never changes
+    ``authority_status``.
     """
     if not actor_present or has_discrepancy:
-        return False
-    if requirement_type not in {RequirementType.PAIN_POINT, RequirementType.GOAL}:
         return False
     if status is not RequirementStatus.TO_CONFIRM:
         return False

@@ -16,9 +16,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from roster_agent.application.dto.api_models import (
-    AuthorityVerificationRequest,
     ConfirmRequirementRequest,
-    PatchRequirementRequest,
     RequirementDetailDto,
     RequirementStats,
     RequirementSummaryDto,
@@ -49,7 +47,6 @@ from roster_agent.domain.enums import (
     ReasonCode,
     RequirementStatus,
     RequirementType,
-    RoleCode,
 )
 from roster_agent.domain.errors import DomainError, ResourceNotFound, VersionConflict
 from roster_agent.domain.requirement.policies import (
@@ -69,7 +66,6 @@ from roster_agent.infrastructure.db.models.analysis import ExtractedField, Messa
 from roster_agent.infrastructure.db.models.conflict import Conflict, ConflictRequirement
 from roster_agent.infrastructure.db.models.message import Message
 from roster_agent.infrastructure.db.models.requirement import (
-    AuthorityVerification,
     Requirement,
     RequirementConfirmation,
     RequirementFieldValue,
@@ -180,17 +176,17 @@ class RequirementService:
         requirement: Requirement,
         has_discrepancy: bool = False,
     ) -> bool:
-        """Confirm a directly user-stated PAIN_POINT/GOAL without a separate click.
+        """Confirm a directly user-stated requirement without a separate click.
 
         The user's own message is the evidence.  The method never runs for
-        normative/policy-sensitive types, ambiguous fields, conflicts or
-        discrepancy updates.
+        ambiguous fields, conflicts or discrepancy updates.  It is deliberately
+        type-agnostic; confirming a normative item still never changes its
+        ``authority_status``.
         """
         actor = message.actor_user_id
         version_no = requirement.current_version
         values = self.requirements.field_values(session.tenant_id, requirement.id, version_no)
         if not allows_user_statement_confirmation(
-            requirement_type=RequirementType(requirement.requirement_type),
             status=RequirementStatus(requirement.status),
             field_statuses=tuple(value.field_status for value in values),
             has_discrepancy=has_discrepancy,
@@ -773,128 +769,6 @@ class RequirementService:
         self.authz.ensure_can_write(principal, session)
         return requirement, session
 
-    def update(
-        self,
-        principal: Principal,
-        requirement_id: uuid.UUID,
-        request: PatchRequirementRequest,
-        *,
-        request_id: str | None = None,
-        source_ip: str | None = None,
-    ) -> Requirement:
-        requirement, session = self._load_for_write(principal, requirement_id)
-        self._ensure_version(requirement, request.expected_version)
-        previous = self.requirements.current_version(principal.tenant_id, requirement.id)
-        if previous is None:
-            raise DomainError("Requirement has no current version")
-        new_no = requirement.current_version + 1
-        title = request.title or previous.title
-        description = request.description if request.description is not None else previous.description
-        priority = request.priority if request.priority is not None else previous.priority
-        priority_status = (
-            request.priority_status.value if request.priority_status is not None else previous.priority_status
-        )
-        if request.priority is not None and request.priority_status is None:
-            # A user editing priority explicitly is confirming it as a user value.
-            priority_status = PriorityStatus.USER_CONFIRMED.value
-        version = RequirementVersion(
-            tenant_id=principal.tenant_id,
-            requirement_id=requirement.id,
-            version_no=new_no,
-            title=title,
-            description=description,
-            scope_json=previous.scope_json,
-            constraint_type=previous.constraint_type,
-            priority=priority,
-            priority_status=priority_status,
-            content_snapshot_json=previous.content_snapshot_json,
-            change_type=ChangeType.CORRECTED.value,
-            change_reason=request.change_reason or "用户编辑",
-            changed_by=principal.user_id,
-        )
-        self.requirements.add_version(version)
-        existing_fields = self.requirements.field_values(
-            principal.tenant_id, requirement.id, previous.version_no
-        )
-        replacement = {f.field_code: f for f in (request.fields or [])}
-        for row in existing_fields:
-            patch = replacement.pop(row.field_code, None)
-            value = patch.normalized_value if patch else row.normalized_value_json
-            self.requirements.add_field_value(
-                RequirementFieldValue(
-                    tenant_id=principal.tenant_id,
-                    requirement_id=requirement.id,
-                    version_no=new_no,
-                    field_code=row.field_code,
-                    ordinal=row.ordinal,
-                    raw_value_json=row.raw_value_json,
-                    normalized_value_json=value,
-                    value_type=patch.value_type.value if patch else row.value_type,
-                    unit_code=patch.unit_code if patch else row.unit_code,
-                    constraint_type=patch.constraint_type.value if patch else row.constraint_type,
-                    scope_json=patch.scope if patch else row.scope_json,
-                    source_extracted_field_id=row.source_extracted_field_id,
-                    field_status=patch.field_status if patch else row.field_status,
-                )
-            )
-        for field_code, patch in replacement.items():
-            self.requirements.add_field_value(
-                RequirementFieldValue(
-                    tenant_id=principal.tenant_id,
-                    requirement_id=requirement.id,
-                    version_no=new_no,
-                    field_code=field_code,
-                    ordinal=patch.ordinal,
-                    raw_value_json=patch.normalized_value,
-                    normalized_value_json=patch.normalized_value,
-                    value_type=patch.value_type.value,
-                    unit_code=patch.unit_code,
-                    constraint_type=patch.constraint_type.value,
-                    scope_json=patch.scope,
-                    field_status=patch.field_status,
-                )
-            )
-        old_status = RequirementStatus(requirement.status)
-        requirement.current_version = new_no
-        if old_status is RequirementStatus.CONFIRMED:
-            ensure_transition(old_status, RequirementStatus.TO_CONFIRM)
-            requirement.status = RequirementStatus.TO_CONFIRM.value
-            self.requirements.add_status_history(
-                RequirementStatusHistory(
-                    tenant_id=principal.tenant_id,
-                    requirement_id=requirement.id,
-                    version_no=new_no,
-                    from_status=old_status.value,
-                    to_status=RequirementStatus.TO_CONFIRM.value,
-                    reason_code=ReasonCode.SUPERSEDED.value,
-                    actor_type=ActorType.USER.value,
-                    actor_user_id=principal.user_id,
-                )
-            )
-        self.requirements.session.flush()
-        self.audit.record(
-            tenant_id=principal.tenant_id,
-            actor_user_id=principal.user_id,
-            action="requirement.updated",
-            resource_type="REQUIREMENT",
-            resource_id=requirement.id,
-            request_id=request_id,
-            source_ip=source_ip,
-            before={"version_no": previous.version_no, "title": previous.title},
-            after={"version_no": new_no, "title": title, "priority_status": priority_status},
-        )
-        self.events.emit(
-            session,
-            "requirement.updated",
-            {
-                "requirement_id": str(requirement.id),
-                "display_no": requirement.display_no,
-                "version_no": new_no,
-                "changed_fields": sorted(set(replacement) | {f.field_code for f in (request.fields or [])}),
-            },
-        )
-        return requirement
-
     def confirm(
         self,
         principal: Principal,
@@ -1195,69 +1069,6 @@ class RequirementService:
             },
         )
         return requirement
-
-    # =====================================================================
-    # Authority verification (US2, FR-039/FR-041)
-    # =====================================================================
-    def add_authority_verification(
-        self,
-        principal: Principal,
-        requirement_id: uuid.UUID,
-        request: AuthorityVerificationRequest,
-        *,
-        request_id: str | None = None,
-        source_ip: str | None = None,
-    ) -> AuthorityVerification:
-        self.authz.ensure_can_verify_authority(principal)
-        requirement, session = self._load(principal, requirement_id)
-        self.authz.ensure_can_read(principal, session)
-        version = self.requirements.version(principal.tenant_id, requirement.id, request.version_no)
-        if version is None:
-            raise ResourceNotFound("Requirement version not found")
-        result = request.verification_result
-        verification = AuthorityVerification(
-            tenant_id=principal.tenant_id,
-            requirement_id=requirement.id,
-            version_no=request.version_no,
-            verifier_user_id=principal.user_id,
-            verifier_role=RoleCode.POLICY_VERIFIER.value,
-            source_reference_json=request.source_reference.model_dump(exclude_none=True),
-            scope_json=request.scope,
-            effective_from=request.effective_from,
-            effective_to=request.effective_to,
-            verification_result=result,
-            note=request.note,
-        )
-        self.requirements.add_authority_verification(verification)
-        if request.version_no == requirement.current_version:
-            before = requirement.authority_status
-            requirement.authority_status = result
-            self.requirements.session.flush()
-            self.audit.record(
-                tenant_id=principal.tenant_id,
-                actor_user_id=principal.user_id,
-                action="authority.verified",
-                resource_type="REQUIREMENT",
-                resource_id=requirement.id,
-                request_id=request_id,
-                source_ip=source_ip,
-                before={"authority_status": before},
-                after={
-                    "authority_status": result,
-                    "verification_id": str(verification.id),
-                    "verifier_role": verification.verifier_role,
-                },
-            )
-            self.events.emit(
-                session,
-                "authority.verified",
-                {
-                    "requirement_id": str(requirement.id),
-                    "verification_id": str(verification.id),
-                    "authority_status": result,
-                },
-            )
-        return verification
 
     # =====================================================================
     # Read models

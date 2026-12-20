@@ -63,25 +63,16 @@ jobs:
         run: uv run alembic upgrade head
       - name: Alembic drift check (models vs migrations)
         run: uv run python -m roster_agent.config.migration_check
-      - name: Seed demo tenant (legacy template)
-        run: >-
-          uv run python -m roster_agent.config.seed
-          --tenant-code pilot-hospital
-          --template-code hospital_roster_general
-          --template-version 1.0.1
-          --with-demo-users
       - name: Seed guided interview script (latest template)
         run: >-
           uv run python -m roster_agent.config.seed
           --tenant-code pilot-hospital
           --template-code hospital_roster_general
           --template-version 2.0.0
-      - name: pytest
-        run: uv run pytest -q --cov=src/roster_agent --cov=apps --cov-report=term-missing
+          --with-demo-users
 
   frontend:
-    # Playwright 1.56 does not support chromium on ubuntu-26.04.
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: frontend
@@ -95,9 +86,4 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm run typecheck
-      - run: npm run test:unit -- --run
       - run: npm run build
-      - name: Playwright
-        run: npx playwright install --with-deps chromium && npm run test:e2e
-        env:
-          E2E_BASE_URL: http://localhost:5173

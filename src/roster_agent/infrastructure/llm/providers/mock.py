@@ -318,6 +318,9 @@ def build_proposal(content: str) -> dict[str, Any]:
 
     # --- intents (ordered by priority, not first character) -----------------
     detected: list[str] = []
+    requirement_actions: list[dict[str, Any]] = []
+    conflict_resolution: dict[str, Any] | None = None
+    action_reference = re.search(r"REQ-[0-9]{1,6}", content)
     if re.search(r"患者|病历号|诊断|身份证", content):
         detected.append("SENSITIVE_PRIVACY")
     if re.search(r"先别问|先听着|你先听|让我想想|我想一下", content):
@@ -334,6 +337,39 @@ def build_proposal(content: str) -> dict[str, Any]:
         detected.append("WITHDRAW_REQUIREMENT")
     if re.search(r"(^|[，,。；;\s])确认", content) or re.search(r"按最新|按这个|就按这个|按之前的", content):
         detected.append("CONFIRM_REQUIREMENT")
+    if re.search(r"(按|保留|以).*REQ-[0-9]{1,6}.*(为准|处理|保留|固定)", content):
+        detected.append("RESOLVE_CONFLICT")
+        if action_reference is not None:
+            conflict_resolution = {
+                "decision": "KEEP_PARTICIPANT",
+                "chosen_display_no": action_reference.group(0),
+                "summary": f"按 {action_reference.group(0)} 处理",
+            }
+    if action_reference is not None:
+        display_no = action_reference.group(0)
+        if re.search(r"放后|稍后|之后再说|延后", content):
+            detected.append("DEFER")
+            requirement_actions.append(
+                {"display_no": display_no, "action": "DEFER", "reason": "用户要求延后"}
+            )
+        elif re.search(r"跳过", content):
+            detected.append("SKIP")
+            requirement_actions.append({"display_no": display_no, "action": "SKIP", "reason": "用户要求跳过"})
+        elif re.search(r"不适用", content):
+            detected.append("MODIFY_REQUIREMENT")
+            requirement_actions.append(
+                {"display_no": display_no, "action": "NOT_APPLICABLE", "reason": "用户认为不适用"}
+            )
+        elif re.search(r"已提供|已经提供|已解决|跟进.*完成", content):
+            detected.append("MODIFY_REQUIREMENT")
+            requirement_actions.append(
+                {
+                    "display_no": display_no,
+                    "action": "RESOLVE_FOLLOW_UP",
+                    "follow_up_type": "AUTHORITY_SOURCE",
+                    "reason": "用户表示已提供",
+                }
+            )
     if re.search(r"发布班表|执行审批|写入\s*HIS|直接排班", content):
         detected.append("OUT_OF_SCOPE")
     if re.search(r"^(今天天气|股票|闲聊)", content):
@@ -386,10 +422,12 @@ def build_proposal(content: str) -> dict[str, Any]:
         risk_flags.append("EXTERNAL_CONFIRMATION_REQUIRED")
 
     return {
-        "schema_version": "1.0",
+        "schema_version": "1.1",
         "primary_intent": primary,
         "secondary_intents": sorted(set(secondary)),
         "confirmation_decision": confirmation_decision,
+        "conflict_resolution": conflict_resolution,
+        "requirement_actions": requirement_actions,
         "field_proposals": fields,
         "requirement_references": requirement_references,
         "ambiguities": ambiguities,

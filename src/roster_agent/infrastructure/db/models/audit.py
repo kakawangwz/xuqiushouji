@@ -122,6 +122,7 @@ AUDIT_ACTIONS: tuple[str, ...] = (
     "session.control",
     "session.reopened",
     "session.updated",
+    "session.paused_reset",
     "session.scope_changed",
     "session.scenario_changed",
     "message.accepted",

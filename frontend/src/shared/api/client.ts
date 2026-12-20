@@ -18,10 +18,8 @@ import type {
   ReportSummary,
   RequirementDetail,
   RequirementListResponse,
-  RequirementVersionDto,
   SessionCreated,
   SessionDetail,
-  SessionRestore,
   SessionSummary,
   TemplateSummary,
 } from "./types";
@@ -64,7 +62,7 @@ export function newIdempotencyKey(): string {
 }
 
 interface RequestOptions {
-  method?: "GET" | "POST" | "PATCH" | "DELETE";
+  method?: "GET" | "POST" | "DELETE";
   body?: unknown;
   idempotencyKey?: string;
   signal?: AbortSignal;
@@ -144,14 +142,6 @@ export const api = {
       idempotencyKey: newIdempotencyKey(),
     }),
   getSession: (sessionId: string) => request<SessionDetail>(`/sessions/${sessionId}`),
-  patchSession: (sessionId: string, body: { title?: string; expected_revision?: number }) =>
-    request<SessionDetail>(`/sessions/${sessionId}`, { method: "PATCH", body }),
-  controlSession: (
-    sessionId: string,
-    body: { command: string; expected_session_revision?: number; reason?: string },
-  ) => request<SessionDetail>(`/sessions/${sessionId}/controls`, { method: "POST", body }),
-  restoreSession: (sessionId: string) => request<SessionRestore>(`/sessions/${sessionId}/restore`),
-
   listMessages: (sessionId: string, cursor?: string, limit = 50) =>
     request<{ items: MessageDto[]; next_cursor: string | null }>(
       `/sessions/${sessionId}/messages${query({ cursor, limit })}`,
@@ -165,11 +155,6 @@ export const api = {
   getMessage: (messageId: string) => request<MessageDto>(`/messages/${messageId}`),
   getAnalysis: (messageId: string) =>
     request<IntentAnalysisResponse>(`/messages/${messageId}/analysis`),
-  retryMessage: (messageId: string) =>
-    request<MessageDto>(`/messages/${messageId}/retry`, { method: "POST" }),
-  skipProcessing: (messageId: string) =>
-    request<MessageDto>(`/messages/${messageId}/skip-processing`, { method: "POST" }),
-
   listRequirements: (
     sessionId: string,
     filters: Record<string, string | boolean | string[] | undefined>,
@@ -181,78 +166,12 @@ export const api = {
     ),
   getRequirement: (requirementId: string) =>
     request<RequirementDetail>(`/requirements/${requirementId}`),
-  patchRequirement: (
-    requirementId: string,
-    body: Record<string, unknown>,
-  ) => request<RequirementDetail>(`/requirements/${requirementId}`, { method: "PATCH", body }),
-  confirmRequirement: (requirementId: string, expectedVersion: number, note?: string) =>
-    request<RequirementDetail>(`/requirements/${requirementId}/confirm`, {
-      method: "POST",
-      body: {
-        expected_version: expectedVersion,
-        confirmation_method: "WEB_BUTTON",
-        confirmation_note: note,
-      },
-    }),
-  withdrawRequirement: (requirementId: string, expectedVersion: number, reason: string) =>
-    request<RequirementDetail>(`/requirements/${requirementId}/withdraw`, {
-      method: "POST",
-      body: { expected_version: expectedVersion, reason },
-    }),
-  statusCommand: (
-    requirementId: string,
-    expectedVersion: number,
-    targetStatus: string,
-    reason: string,
-  ) =>
-    request<RequirementDetail>(`/requirements/${requirementId}/status`, {
-      method: "POST",
-      body: { expected_version: expectedVersion, target_status: targetStatus, reason },
-    }),
-  verifyAuthority: (
-    requirementId: string,
-    body: {
-      version_no: number;
-      source_reference: { title: string; document_no: string; version: string; clause?: string; url?: string };
-      scope?: Record<string, unknown>;
-      effective_from?: string | null;
-      effective_to?: string | null;
-      verification_result: "SOURCE_PROVIDED" | "AUTHORIZED_VERIFIED";
-      note?: string;
-    },
-  ) =>
-    request<Record<string, unknown>>(`/requirements/${requirementId}/authority-verifications`, {
-      method: "POST",
-      body,
-    }),
-  listVersions: (requirementId: string) =>
-    request<RequirementVersionDto[]>(`/requirements/${requirementId}/versions`),
-
   getQuestionPlan: (sessionId: string) =>
     request<QuestionPlan>(`/sessions/${sessionId}/question-plan`),
-  patchQuestionPlan: (
-    sessionId: string,
-    body: {
-      expected_question_plan_revision: number;
-      action: string;
-      question_ids: string[];
-      reason: string;
-    },
-  ) =>
-    request<QuestionPlan>(`/sessions/${sessionId}/question-plan`, { method: "PATCH", body }),
-
   listConflicts: (sessionId: string, status?: string) =>
     request<{ items: ConflictDto[] }>(`/sessions/${sessionId}/conflicts${query({ status })}`),
-  resolveConflict: (
-    conflictId: string,
-    body: { resolution_summary: string; resulting_requirement_ids: string[]; expected_versions: Record<string, number> },
-  ) => request<ConflictDto>(`/conflicts/${conflictId}/resolve`, { method: "POST", body }),
-
   listFollowUps: (sessionId: string, status?: string) =>
     request<{ items: FollowUpDto[] }>(`/sessions/${sessionId}/follow-ups${query({ status })}`),
-  updateFollowUp: (followUpId: string, body: Record<string, unknown>) =>
-    request<FollowUpDto>(`/follow-ups/${followUpId}`, { method: "PATCH", body }),
-
   requestReport: (
     sessionId: string,
     body: { report_type: string; requested_after_input_seq?: number | null },

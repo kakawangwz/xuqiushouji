@@ -15,7 +15,6 @@ from sqlalchemy.orm import Session as OrmSession
 from roster_agent.application.ports import NullDispatcher, TaskDispatcher
 from roster_agent.application.services.agent_orchestrator import AgentOrchestrator
 from roster_agent.application.services.assistant_reply_service import AssistantReplyService
-from roster_agent.application.services.authority_service import AuthorityService
 from roster_agent.application.services.authorization import AuthorizationService
 from roster_agent.application.services.conflict_semantic import SemanticConflictAdapter
 from roster_agent.application.services.conflict_service import ConflictService
@@ -103,7 +102,6 @@ class Services:
     session_service: SessionService
     message_service: MessageService
     intent_inspection: IntentInspectionService
-    authority: AuthorityService
     conflict_service: ConflictService
     conflict_semantic: SemanticConflictAdapter
     follow_up_service: FollowUpService
@@ -175,7 +173,6 @@ def build_services(
         events=events,
         audit=audit,
         authz=authz,
-        requirement_summaries=requirement_service.summaries,
     )
     message_service = MessageService(
         sessions=sessions,
@@ -194,7 +191,6 @@ def build_services(
         sessions=sessions,
         authz=authz,
     )
-    authority = AuthorityService(requirement_service)
     conflict_service = ConflictService(
         conflicts=conflicts,
         requirements=requirements,
@@ -308,7 +304,6 @@ def build_services(
         session_service=session_service,
         message_service=message_service,
         intent_inspection=intent_inspection,
-        authority=authority,
         conflict_service=conflict_service,
         conflict_semantic=conflict_semantic,
         follow_up_service=follow_up_service,

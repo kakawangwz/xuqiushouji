@@ -63,17 +63,6 @@ export function ConversationPanel({
     },
   });
 
-  const retryMutation = useMutation({
-    mutationFn: (messageId: string) => api.retryMessage(messageId),
-    onSuccess: invalidate,
-    onError: (error: Error) => message.error(error.message),
-  });
-  const skipMutation = useMutation({
-    mutationFn: (messageId: string) => api.skipProcessing(messageId),
-    onSuccess: invalidate,
-    onError: (error: Error) => message.error(error.message),
-  });
-
   const disabled = sessionStatus === "CLOSED" || sessionStatus === "PAUSED";
 
   return (
@@ -111,22 +100,6 @@ export function ConversationPanel({
                       {PROCESSING_LABELS[item.processing_status] ?? item.processing_status}
                     </Tag>
                     {item.content_status === "REDACTED" ? <Tag color="orange">已脱敏</Tag> : null}
-                    {item.processing_status === "FAILED_FINAL" ? (
-                      <>
-                        <Button size="small" onClick={(event) => {
-                          event.stopPropagation();
-                          retryMutation.mutate(item.message_id);
-                        }}>
-                          重试
-                        </Button>
-                        <Button size="small" danger onClick={(event) => {
-                          event.stopPropagation();
-                          skipMutation.mutate(item.message_id);
-                        }}>
-                          跳过
-                        </Button>
-                      </>
-                    ) : null}
                   </Space>
                 ) : null}
               </div>

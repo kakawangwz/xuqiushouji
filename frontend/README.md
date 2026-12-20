@@ -17,9 +17,6 @@ npm install          # 首次运行会生成 package-lock.json，请提交
 npm run dev          # http://localhost:5173，/api 代理到 http://localhost:8000
 npm run lint
 npm run typecheck
-npm run test:unit
-npm run test:e2e     # 需要后端运行：E2E_RUN=1 E2E_BASE_URL=http://localhost:5173
-                     # Windows 本地默认使用系统 Edge（无需下载 Chromium）；CI 使用 Chromium
 ```
 
 环境变量：

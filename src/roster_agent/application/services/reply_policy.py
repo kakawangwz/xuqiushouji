@@ -36,7 +36,7 @@ class ReplyPolicy:
             return ReplyMode.NONE
         if "SENSITIVE_PRIVACY" in intents:
             return ReplyMode.SAFETY_FIXED
-        if intents & {"ASK_QUESTION", "PRODUCT_HELP", "ASK_CLARIFICATION"}:
+        if "ASK_QUESTION" in intents:
             return ReplyMode.ASK_QUESTION_LLM
         if intents & {"OFF_TOPIC", "OUT_OF_SCOPE"}:
             return ReplyMode.REDIRECT_LLM

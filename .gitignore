@@ -1,10 +1,6 @@
 # Claude Code 本地设置(含个人权限/环境,不该共享)
 .claude/settings.local.json
 
-# spec-kit 本地缓存
-.specify/*-cache/
-.specify/.cache/
-
 # 系统垃圾文件
 .DS_Store
 Thumbs.db
@@ -28,6 +24,7 @@ frontend/node_modules/
 frontend/dist/
 frontend/playwright-report/
 frontend/test-results/
+frontend/tsconfig.tsbuildinfo
 
 # 本地环境变量（含密钥，绝不提交）
 .env

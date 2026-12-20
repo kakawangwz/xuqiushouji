@@ -369,8 +369,12 @@ class ConflictService:
         return self._dto(session, conflict)
 
     # -- worker helpers ------------------------------------------------------
-    def open_conflict_question(self, session: Session) -> str | None:
+    def open_high_conflict(self, session: Session) -> tuple[Conflict, list[ConflictRequirement]] | None:
         for conflict in self.conflicts.open_conflicts(session.tenant_id, session.id):
             if conflict.impact_level == "HIGH" and conflict.resolution_question:
-                return conflict.resolution_question
+                return conflict, self.conflicts.links_for(session.tenant_id, conflict.id)
         return None
+
+    def open_conflict_question(self, session: Session) -> str | None:
+        found = self.open_high_conflict(session)
+        return found[0].resolution_question if found is not None else None

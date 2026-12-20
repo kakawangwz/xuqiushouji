@@ -30,7 +30,6 @@ from roster_agent.domain.enums import (
     ImpactLevel,
     PriorityStatus,
     QuestionNodeStatus,
-    QuestionPlanAction,
     ReportType,
     RequirementStatus,
     RequirementType,
@@ -141,14 +140,6 @@ class SessionDetail(SessionSummary):
 class SessionListResponse(BaseModel):
     items: list[SessionSummary]
     next_cursor: str | None = None
-
-
-class PatchSessionRequest(BaseModel):
-    model_config = FROZEN
-    title: str | None = Field(default=None, min_length=1, max_length=200)
-    expected_revision: int | None = Field(default=None, ge=1)
-    scenario_type: ScenarioType | None = None
-    scope: SessionScopeRequest | None = None
 
 
 class SessionControlRequest(BaseModel):
@@ -294,33 +285,10 @@ class RequirementDetailDto(RequirementSummaryDto):
     follow_ups: list[dict[str, Any]] = Field(default_factory=list)
 
 
-class PatchRequirementRequest(BaseModel):
-    model_config = FROZEN
-    expected_version: int = Field(ge=1)
-    title: str | None = Field(default=None, min_length=1, max_length=300)
-    description: str | None = Field(default=None, max_length=20000)
-    priority: str | None = Field(default=None, pattern=r"^(P0|P1|P2|P3)$")
-    priority_status: PriorityStatus | None = None
-    fields: list[PatchFieldValue] | None = Field(default=None, max_length=100)
-    change_reason: str | None = Field(default=None, max_length=500)
-
-
-class PatchFieldValue(BaseModel):
-    model_config = FROZEN
-    field_code: str = Field(min_length=1, max_length=100)
-    normalized_value: Any
-    value_type: ValueType
-    unit_code: str | None = Field(default=None, max_length=64)
-    scope: dict[str, Any] = Field(default_factory=dict)
-    constraint_type: ConstraintType = ConstraintType.UNDETERMINED
-    field_status: str = "RECORDED"
-    ordinal: int = Field(default=0, ge=0)
-
-
 class ConfirmRequirementRequest(BaseModel):
     model_config = FROZEN
     expected_version: int = Field(ge=1)
-    confirmation_method: ConfirmationMethod = ConfirmationMethod.WEB_BUTTON
+    confirmation_method: ConfirmationMethod = ConfirmationMethod.EXPLICIT_TEXT
     confirmation_note: str | None = Field(default=None, max_length=1000)
 
 
@@ -335,41 +303,6 @@ class StatusCommandRequest(BaseModel):
     expected_version: int = Field(ge=1)
     target_status: RequirementStatus
     reason: str = Field(min_length=1, max_length=500)
-
-
-class AuthoritySourceReference(BaseModel):
-    model_config = FROZEN
-    title: str = Field(min_length=1, max_length=300)
-    document_no: str = Field(min_length=1, max_length=120)
-    version: str = Field(min_length=1, max_length=60)
-    clause: str | None = Field(default=None, max_length=120)
-    url: str | None = Field(default=None, max_length=500)
-
-
-class AuthorityVerificationRequest(BaseModel):
-    model_config = FROZEN
-    version_no: int = Field(ge=1)
-    source_reference: AuthoritySourceReference
-    scope: dict[str, Any] = Field(default_factory=dict)
-    effective_from: date | None = None
-    effective_to: date | None = None
-    verification_result: Literal["SOURCE_PROVIDED", "AUTHORIZED_VERIFIED"]
-    note: str | None = Field(default=None, max_length=1000)
-
-
-class AuthorityVerificationDto(BaseModel):
-    verification_id: str
-    requirement_id: str
-    version_no: int
-    verifier_user_id: str
-    verifier_role: str
-    source_reference: dict[str, Any]
-    scope: dict[str, Any]
-    effective_from: date | None
-    effective_to: date | None
-    verification_result: AuthorityStatus
-    note: str | None
-    created_at: datetime
 
 
 # --------------------------------------------------------------------------
@@ -398,14 +331,6 @@ class QuestionPlanResponse(BaseModel):
     nodes: list[QuestionNodeDto]
     next_question_id: str | None = None
     next_question_text: str | None = None
-
-
-class QuestionPlanPatchRequest(BaseModel):
-    model_config = FROZEN
-    expected_question_plan_revision: int = Field(ge=1)
-    action: QuestionPlanAction
-    question_ids: list[str] = Field(min_length=1, max_length=50)
-    reason: str = Field(min_length=1, max_length=500)
 
 
 # --------------------------------------------------------------------------
@@ -630,5 +555,4 @@ class AnalysisFeedbackRequest(BaseModel):
     comment: str | None = Field(default=None, max_length=1000)
 
 
-PatchRequirementRequest.model_rebuild()
 RequirementDetailDto.model_rebuild()

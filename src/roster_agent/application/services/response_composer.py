@@ -17,7 +17,7 @@ OUT_OF_SCOPE_REPLY = (
     "也不承诺记录为后续需求。我们回到排班：您希望先补充哪个单元、班次或规则？"
 )
 PRIVACY_REPLY = "这部分涉及患者或员工隐私，与排班需求无关，我不能处理。请只描述排班单元、班次、人员和规则。"
-PRODUCT_HELP_REPLY = (
+ASK_QUESTION_REPLY = (
     "我是医院排班需求收集助手，负责把您描述的排班诉求整理成可追溯的需求清单和报告；"
     "本系统不执行真实排班、审批发布或写入医院生产系统。"
     "请继续告诉我现在排班最耗时或最容易出错的地方。"
@@ -45,8 +45,8 @@ class ResponseComposer:
             return OUT_OF_SCOPE_REPLY
         if Intent.SENSITIVE_PRIVACY in intents:
             return PRIVACY_REPLY
-        if Intent.PRODUCT_HELP in intents or Intent.ASK_QUESTION in intents:
-            return PRODUCT_HELP_REPLY
+        if Intent.ASK_QUESTION in intents:
+            return ASK_QUESTION_REPLY
         if priority_question is not None:
             return priority_question[1]
         if conflict_question:

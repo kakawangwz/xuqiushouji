@@ -1,19 +1,13 @@
 # 医院排班需求收集 Agent MVP
 
 把多轮自然语言对话沉淀为**可追溯、可确认、可制度核验、可快照报告**的需求台账。
-生产形态是 HTTP-only 服务；本仓库的三栏 Web 只用于本地验证：左侧需求清单 / 中间对话区 / 右侧冲突/跟进与报告。分析展示、字段纠正与反馈 API 已删除，需求详情为只读。
+生产形态是**对话 API 唯一入口**；本仓库的三栏 Web 只用于本地验证：左侧需求清单 / 中间对话区 / 右侧冲突/跟进、报告与只读意图面板。人工确认/编辑/撤回/状态/制度核验/冲突解决/跟进更新端点已退役；确认、状态与跟进均在对话内完成，需求详情为只读。
 
-- 规格：[specs/001-requirement-collection-mvp/spec.md](specs/001-requirement-collection-mvp/spec.md)
-- 计划：[plan.md](specs/001-requirement-collection-mvp/plan.md)
-- 任务：[tasks.md](specs/001-requirement-collection-mvp/tasks.md)
-- 数据模型：[data-model.md](specs/001-requirement-collection-mvp/data-model.md)
-- 契约：[REST](specs/001-requirement-collection-mvp/contracts/rest-api.md) ·
-  [SSE](specs/001-requirement-collection-mvp/contracts/sse-events.md) ·
-  [AnalysisProposal Schema](specs/001-requirement-collection-mvp/contracts/analysis-proposal.schema.json)
-- 宪章：[openspec/constitution.md](openspec/constitution.md)（v2.0.0，取代 `.specify/memory/constitution.md`；旧文件为历史基线）
+- 方案基线：[技术方案 V2.1](docs/医院排班系统售前访谈Agent_最终上线技术方案_V2.1.md)
+- 规范：[openspec/](openspec/) · 宪章：[openspec/constitution.md](openspec/constitution.md)
 - 实现架构：[docs/architecture.md](docs/architecture.md) · API 使用：[docs/api.md](docs/api.md)
 - 运维手册：[备份与恢复](docs/runbooks/backup_restore.md)
-- 已退役能力：`intent-analysis-panel`（change 5 归档时移除；本地验证台不再提供意图理解面板）
+- 本地验证能力：`intent-analysis-panel` 只读保留（生产不部署 Web；生产入口只有对话 API）
 
 ## 架构（模块化单体）
 
@@ -44,7 +38,6 @@ uv run python -m roster_agent.config.migration_check
 
 # 3. 种子：租户、访谈脚本模板 V2.0.0、演示账号
 #    新建会话自动使用最新 PUBLISHED 模板；已创建会话继续使用创建时的模板版本。
-#    如需兼容性测试或回滚演练，可再执行一次 --template-version 1.0.1。
 uv run python -m roster_agent.config.seed \
   --tenant-code pilot-hospital \
   --template-code hospital_roster_general \
@@ -116,18 +109,19 @@ LLM_TIMEOUT_SECONDS=90
 
 ## 聊天控制意图
 
-- 14 个路由意图：新增/修改/撤回/确认、延后/跳过、静默/恢复、报告/关闭、提问、跑题/敏感/超范围。
+- 15 个路由意图：新增/修改/撤回/确认、冲突解决（`RESOLVE_CONFLICT`）、延后/跳过、静默/恢复、报告/关闭、提问、跑题/敏感/超范围。
+- 需求状态/待跟进由结构化 `requirement_actions` 执行；冲突解决通过 pending 冲突 + 结构化决议闭环。
 - `LISTEN`（“先别问了”）只解析记录，不产生任何 assistant 消息；`RESUME` 退出静默。
-- `SKIP`/`DEFER` 由聊天意图直接更新问题节点；`REORDER` 只通过问题计划 API。
-- `REPORT` 创建阶段报告请求；`CLOSE_SESSION` 关闭会话且不产生回复。
+- `SKIP`/`DEFER` 由聊天意图直接更新问题节点；问题计划 API 已改为只读，`REORDER`/`REOPEN` 退役。
+- `REPORT` 创建阶段报告请求；生产只通过聊天生成阶段报告，`POST /sessions/{id}/reports` 仅在 local/test 挂载。`CLOSE_SESSION` 关闭会话且不产生回复。
 - 确认/撤回采用两步动作：先询问，下一轮按 `confirmation_decision` 确认或取消。
 - 跑题/越界/概念提问由 `redirect_reply` LLM 简短回应并拉回；隐私投诉保持确定性；LLM 失败回退固定话术。
 
 ## 关键设计约束（宪章）
 
 - **三套属性永不合并**：`requirement_type` / `status` / `authority_status` 在数据库、DTO、UI 与报告中独立存在。
-- **确认 ≠ 核验**：确认只写 `requirement_confirmations` 与 `USER_CONFIRMATION` 证据；`authority_status` 只能由 `POLICY_VERIFIER` 改写。
-- **自动确认仅限 USER_STATEMENT**：`PAIN_POINT`/`GOAL` 在无歧义、非差异、来源可定位且发送者为用户本人时自动确认；其他类型仍需显式确认，差异更新必须询问。
+- **确认 ≠ 核验**：确认只写 `requirement_confirmations` 与 `USER_CONFIRMATION` 证据；`authority_status` 只读保留，制度核验写入口已退出上线范围。
+- **自动确认仅限 USER_STATEMENT**：所有类型的用户直述需求，在无歧义、非差异/冲突、来源可定位且发送者为用户本人时自动确认；差异、冲突与歧义必须询问。
 - **证据可定位**：抽取区间按 UTF-16 校验，`raw_text` 必须与脱敏正文区间完全一致，否则该字段被拒绝。
 - **LLM 只出候选**：严格 Pydantic（`extra='forbid'`）+ Field Catalog + 区间校验；模型无工具、不能输出命令。
 - **DLP 前置**：认证→授权→校验→DLP→入库；禁止采集类别直接拒绝且不落原文、不调用模型。
@@ -136,18 +130,7 @@ LLM_TIMEOUT_SECONDS=90
 
 ## 测试
 
-```bash
-uv run pytest tests/unit            # 状态机、冲突规则、DLP、Schema、快照、问题规划（无需数据库）
-uv run pytest tests/security        # DLP 冻结集 + 租户/角色/Prompt Injection/日志白名单矩阵
-uv run pytest tests/integration     # 真实 PostgreSQL + Mock LLM（先启动 compose 并执行种子）
-uv run pytest tests/contract        # REST/SSE 契约（真实 PostgreSQL + 种子；无需 Worker）
-uv run pytest tests/evals           # 冻结 LLM 评测（Mock Provider）
-uv run pytest -q                    # 全部（当前 194 passed）
-npm --prefix frontend run test:unit
-npm --prefix frontend run test:e2e  # 需要 E2E_RUN=1 + 运行中的后端
-```
-
-发布门禁（宪章 VIII）：意图 ≥95%、关键字段 F1 ≥90%、来源可定位 100%、高危冲突漏检 0、严重错误确认 0、DLP 禁止采集漏检 0。
+后端自动化测试（`tests/`）、前端单元测试（`frontend/src/**/__tests__/`）与 E2E 测试（`frontend/tests/`）已清理，后续按 V2.1 方案重建。
 
 ## 范围边界
 
@@ -164,7 +147,7 @@ npm --prefix frontend run test:e2e  # 需要 E2E_RUN=1 + 运行中的后端
   ```
 - `.env`、`.venv/`、`node_modules/`、构建产物与本地诊断文件均已忽略；提交前用 `git status` 确认没有密钥进入暂存区。
 
-## 验证状态（2026-12-01）
+## 历史验证状态（2026-12-01，测试代码清理前）
 
 - 后端：`uv run pytest -q` **194 passed**（unit / integration / contract / security / evals）；
   `ruff` 0、`pyright` 0。覆盖 DLP 冻结集、RLS、审计、租户越权、Prompt Injection、日志白名单、
@@ -182,13 +165,11 @@ npm --prefix frontend run test:e2e  # 需要 E2E_RUN=1 + 运行中的后端
   创建会话校验范围；
   `EXTERNAL_CONFIRMATION_REQUIRED` 生成待跟进项；报告展示范围/风险；Markdown 导出写
   `report.exported` 审计；报告生成 P95 测试（≤30s）；UNIT_MANAGER 越界访问测试。
-- 质量门禁签核见 `specs/001-requirement-collection-mvp/tasks.md` 的 T166 小节。
 
 ## 已知限制 / 待完善
 
 - `migrations/versions/0001_initial_schema.py` 采用**绑定 ORM metadata** 的初始迁移：
   新建库与代码一定一致，但**模型变更必须新增迁移**，CI 的 `migration_check` 会拦截漂移。
-  决策与理由见 `specs/001-requirement-collection-mvp/plan.md` 的 Migration Decision；
   生产冻结前仍需生成显式 DDL 基线并复验。
 - 管理员紧急访问（T159）已实现；MVP 要求平台管理员对目标租户有有效成员关系
   （RLS），无成员关系的跨租户紧急访问不在本期范围。

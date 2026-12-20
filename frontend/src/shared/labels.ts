@@ -114,6 +114,7 @@ export const INTENT_LABELS: Record<string, string> = {
   MODIFY_REQUIREMENT: "修改需求",
   WITHDRAW_REQUIREMENT: "撤回需求",
   CONFIRM_REQUIREMENT: "确认需求",
+  RESOLVE_CONFLICT: "冲突解决",
   DEFER: "延后",
   SKIP: "跳过",
   LISTEN: "静默倾听",
@@ -124,6 +125,10 @@ export const INTENT_LABELS: Record<string, string> = {
   OFF_TOPIC: "跑题",
   OUT_OF_SCOPE: "范围外",
   SENSITIVE_PRIVACY: "敏感隐私",
+};
+
+// Historical analysis rows may still contain these strings; they are not route intents.
+export const LEGACY_INTENT_LABELS: Record<string, string> = {
   ANSWER: "回答",
   PRODUCT_HELP: "产品帮助",
   PAUSE_LISTEN: "暂停倾听",
@@ -133,7 +138,7 @@ export const INTENT_LABELS: Record<string, string> = {
 
 export function intentLabel(code: string | null): string {
   if (!code) return "—";
-  return INTENT_LABELS[code] ?? code;
+  return INTENT_LABELS[code] ?? LEGACY_INTENT_LABELS[code] ?? code;
 }
 
 export const FIELD_STATUS_LABELS: Record<string, string> = {

@@ -81,6 +81,59 @@ class FollowUpService:
         )
         return self.follow_ups.add(follow_up)
 
+    def ensure_for_type(
+        self,
+        session: Session,
+        requirement: Requirement,
+        *,
+        follow_up_type: FollowUpType,
+        todo: str | None = None,
+        responsible_role: str | None = None,
+    ) -> FollowUp:
+        """Create or reuse an OPEN follow-up of the requested type."""
+        for item in self.follow_ups.open_for_requirement(session.tenant_id, requirement.id):
+            if item.follow_up_type == follow_up_type.value:
+                return item
+        follow_up = FollowUp(
+            tenant_id=session.tenant_id,
+            requirement_id=requirement.id,
+            follow_up_type=follow_up_type.value,
+            todo=todo or f"{requirement.display_no} 需要处理 {follow_up_type.value}。",
+            responsible_role=responsible_role,
+            status=FollowUpStatus.OPEN.value,
+        )
+        return self.follow_ups.add(follow_up)
+
+    def open_for_type(
+        self, tenant_id: uuid.UUID, requirement_id: uuid.UUID, follow_up_type: FollowUpType
+    ) -> list[FollowUp]:
+        return [
+            item
+            for item in self.follow_ups.open_for_requirement(tenant_id, requirement_id)
+            if item.follow_up_type == follow_up_type.value
+        ]
+
+    def update_status_for_type(
+        self,
+        principal: Principal,
+        requirement_id: uuid.UUID,
+        *,
+        follow_up_type: FollowUpType,
+        target_status: FollowUpStatus,
+    ) -> list[FollowUp]:
+        requirement = self.requirements.get(principal.tenant_id, requirement_id)
+        if requirement is None:
+            raise ResourceNotFound("Requirement not found")
+        session = self.follow_ups.session.get(Session, requirement.session_id)
+        if session is None:
+            raise ResourceNotFound("Session not found")
+        self.authz.ensure_can_write(principal, session)
+        rows = self.open_for_type(principal.tenant_id, requirement_id, follow_up_type)
+        for row in rows:
+            row.status = target_status.value
+        self.follow_ups.session.flush()
+        return rows
+
     # -- read ----------------------------------------------------------------
     def list_for_session(
         self, principal: Principal, session: Session, *, statuses: tuple[str, ...] | None = None

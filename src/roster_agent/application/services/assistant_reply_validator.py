@@ -18,6 +18,13 @@ _STATUS_CLAIM_ACTIONS: dict[str, tuple[str, ...]] = {
     "已确认": ("CONFIRM", "AUTO_CONFIRM"),
     "已撤回": ("WITHDRAW",),
     "已关闭": ("CLOSE",),
+    "已延后": ("DEFER",),
+    "已跳过": ("SKIP",),
+    "不适用": ("NOT_APPLICABLE",),
+    "已跟进": ("FOLLOW_UP",),
+    "已解决": ("RESOLVE_FOLLOW_UP", "CONFLICT"),
+    "已取消跟进": ("CANCEL_FOLLOW_UP",),
+    "冲突已解决": ("CONFLICT",),
 }
 _ALWAYS_FORBIDDEN_CLAIMS = ("已核验", "已发布", "已执行")
 
@@ -64,7 +71,9 @@ class AssistantReplyValidator:
                 )
         else:
             expected_question_id = (
-                None if question_kind in {"DISCREPANCY", "NONE"} else request.generation.question_id
+                None
+                if question_kind in {"DISCREPANCY", "CONFLICT", "NONE"}
+                else request.generation.question_id
             )
             if expected_question_id is not None:
                 if used_question_id != expected_question_id:

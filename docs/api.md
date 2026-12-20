@@ -1,8 +1,6 @@
 # API 使用说明（实现版）
 
-> 契约来源：[contracts/rest-api.md](../specs/001-requirement-collection-mvp/contracts/rest-api.md)、
-> [contracts/sse-events.md](../specs/001-requirement-collection-mvp/contracts/sse-events.md)。
-> 机器可读定义以运行中的 `GET /openapi.json` 为准；本文说明已实现端点的使用方式与约束。
+> 契约以运行中的 `GET /openapi.json` 为准；本文说明已实现端点的使用方式与约束。
 
 ## 1. 基础约定
 
@@ -60,25 +58,21 @@ staging/production 返回 404 且不出现在 OpenAPI）：
 | POST | `/api/v1/sessions` | 创建会话；需 `Idempotency-Key` |
 | GET | `/api/v1/sessions` | 授权范围内的会话列表（游标分页） |
 | GET | `/api/v1/sessions/{session_id}` | 会话详情与状态 |
-| PATCH | `/api/v1/sessions/{session_id}` | 修改标题/场景/范围（`expected_revision`；场景变化重算问题计划） |
-| POST | `/api/v1/sessions/{session_id}/controls` | `LISTEN`/`PAUSE`/`RESUME`/`REVIEW`/`CLOSE` |
-| GET | `/api/v1/sessions/{session_id}/restore` | 恢复快照：消息、需求、问题计划、最近报告版本 |
 | POST | `/api/v1/sessions/{session_id}/messages` | 发送用户消息；需 `Idempotency-Key`，返回 202 |
 | GET | `/api/v1/sessions/{session_id}/messages` | 消息列表 |
 | GET | `/api/v1/messages/{message_id}` | 消息与处理状态 |
 | GET | `/api/v1/messages/{message_id}/analysis` | **只读**：该消息最新解析与历史尝试（意图、维度、字段、歧义、风险、模型/prompt） |
-| POST | `/api/v1/messages/{message_id}/retry` | 重试 `FAILED_FINAL` 消息 |
-| POST | `/api/v1/messages/{message_id}/skip-processing` | 跳过失败消息并推进序列 |
 
 ### 2.2.1 聊天控制意图
 
 用户消息中的自然语言意图由 Worker 路由。消息接口本身不需要额外字段：
 
 - `LISTEN`（“先别问了”）进入 LISTENING，本轮不产生 assistant 消息；`RESUME` 退出静默。
-- `SKIP`/`DEFER` 更新当前问题或目标维度节点；`REORDER` 不在聊天中使用，仅问题计划 API。
+- `SKIP`/`DEFER` 更新当前问题或目标维度节点；问题计划 API 已改为只读，`REORDER`/`REOPEN` 退役。
 - `REPORT` 创建阶段报告请求；`CLOSE_SESSION` 关闭会话且不产生 assistant 消息。
 - `CONFIRM_REQUIREMENT` / `WITHDRAW_REQUIREMENT` 为两步动作：第一轮询问并写 pending action，第二轮读取 `confirmation_decision`（CONFIRM/REJECT/UNCLEAR）后才执行或取消。
-- 旧意图值（ANSWER/ASK_CLARIFICATION/PRODUCT_HELP/PAUSE_LISTEN/REORDER）只用于读取历史分析。
+- `RESOLVE_CONFLICT` 用于回答 pending 冲突问题，携带结构化 `conflict_resolution`；需求状态/待跟进由 `requirement_actions` 执行。
+- 旧意图值（ANSWER/ASK_CLARIFICATION/PRODUCT_HELP/PAUSE_LISTEN/REORDER）只作为历史分析字符串保留；后端枚举已移除，新 Proposal 由 Pydantic 拒绝这些值。
 - 回复路由：`OFF_TOPIC`/`OUT_OF_SCOPE`/`ASK_QUESTION` 由 `redirect_reply` LLM 简短回应并拉回；`SENSITIVE_PRIVACY` 保持确定性；LLM 失败回退固定话术。
 
 发送消息示例：
@@ -112,16 +106,11 @@ Content-Type: application/json
 |---|---|---|
 | GET | `/api/v1/sessions/{session_id}/requirements` | 需求卡、统计与筛选 |
 | GET | `/api/v1/requirements/{requirement_id}` | 详情：证据链、版本、冲突、待跟进、审计可见历史 |
-| PATCH | `/api/v1/requirements/{requirement_id}` | 修改描述/字段，生成新版本（`expected_version`） |
-| POST | `/api/v1/requirements/{requirement_id}/confirm` | 确认具体版本；不改 `authority_status` |
-| POST | `/api/v1/requirements/{requirement_id}/withdraw` | 撤回；保留版本与审计 |
-| POST | `/api/v1/requirements/{requirement_id}/status` | `DEFERRED`/`SKIPPED`/`NOT_APPLICABLE`/`TO_CLARIFY`/`FOLLOW_UP` |
-| POST | `/api/v1/requirements/{requirement_id}/authority-verifications` | 制度核验；仅 `POLICY_VERIFIER` |
 | GET | `/api/v1/requirements/{requirement_id}/versions` | 只追加的版本链 |
 
 规则要点：
 
-- `CONFIRMED` 可由 confirm 设置，或由用户直述 `PAIN_POINT`/`GOAL` 的 `USER_STATEMENT` 自动设置（无歧义、非差异）；`WITHDRAWN` 只能走 withdraw；非法转换返回
+- `CONFIRMED` 由所有类型的用户直述 `USER_STATEMENT` 自动设置（无歧义、非差异/冲突）；差异/冲突/歧义必须追问。人工 confirm/withdraw/status/制度核验端点和前端按钮已退役；非法转换返回
   `422 DOMAIN_VALIDATION_FAILED`。
 - 确认绑定 `requirement_id + version_no + actor + method`；版本过期返回 `409`。
 - 制度核验仅接受文本引用（名称/文号/版本/条款/院内链接），不接受文件上传。
@@ -135,17 +124,14 @@ Content-Type: application/json
 | Method | Endpoint | 说明 |
 |---|---|---|
 | GET | `/api/v1/sessions/{session_id}/question-plan` | 问题计划与节点状态 |
-| PATCH | `/api/v1/sessions/{session_id}/question-plan` | `SKIP`/`DEFER`/`REORDER`/`REOPEN`（`expected_question_plan_revision`） |
 | GET | `/api/v1/sessions/{session_id}/conflicts` | 冲突列表（双方编号、影响等级、状态） |
-| POST | `/api/v1/conflicts/{conflict_id}/resolve` | 记录解决结论；相关需求回 `TO_CONFIRM`/`TO_CLARIFY` |
 | GET | `/api/v1/sessions/{session_id}/follow-ups` | 待跟进列表 |
-| PATCH | `/api/v1/follow-ups/{follow_up_id}` | 更新负责人/依赖材料/状态（`expected_status`） |
 
 ### 2.5 报告
 
 | Method | Endpoint | 说明 |
 |---|---|---|
-| POST | `/api/v1/sessions/{session_id}/reports` | 创建 `STAGE`/`FINAL`/`CHANGE` 报告任务；需 `Idempotency-Key`，返回 202 |
+| POST | `/api/v1/sessions/{session_id}/reports` | **仅 local/test**：创建 `STAGE`/`FINAL`/`CHANGE` 报告任务；生产只通过聊天 `REPORT` 生成阶段报告 |
 | GET | `/api/v1/report-requests/{report_request_id}` | 报告请求状态、失败错误码（`error_code`）与结果标识 |
 | GET | `/api/v1/reports/{report_id}` | 报告元数据、版本、生成人/时间 |
 | GET | `/api/v1/reports/{report_id}/markdown` | Markdown 内容；写 `report.exported` 审计（导出路径） |
@@ -203,7 +189,6 @@ Content-Type: application/json
   其他事件不含消息正文、Prompt、Token 或 Authorization。
 - 事件正文以 `session_events` 为准；Redis 只做唤醒；断线/丢事件不影响最终状态。
 - 超过保留窗口返回 `reset_required`，前端应重新拉取 REST 快照。
-- 详见 [contracts/sse-events.md](../specs/001-requirement-collection-mvp/contracts/sse-events.md)。
 
 ## 3. 错误码
 

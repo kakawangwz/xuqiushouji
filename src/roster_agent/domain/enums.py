@@ -155,10 +155,12 @@ class EvidenceType(StrEnum):
 
 
 class ConfirmationMethod(StrEnum):
+    #: Legacy values retained for historical confirmations only.  New
+    #: confirmations are written as EXPLICIT_TEXT or USER_STATEMENT.
     WEB_BUTTON = "WEB_BUTTON"
     EXPLICIT_TEXT = "EXPLICIT_TEXT"
     REVIEW_WORKFLOW = "REVIEW_WORKFLOW"
-    #: User directly stated a PAIN_POINT/GOAL; no separate click was required.
+    #: User directly stated the requirement; no separate confirmation click.
     USER_STATEMENT = "USER_STATEMENT"
 
 
@@ -319,78 +321,28 @@ DIMENSION_LABELS_ZH: dict[DimensionCode, str] = {
 
 
 class Intent(StrEnum):
-    """Canonical intent names (schema + code).  Aliases are NOT accepted.
+    """Canonical route intents (schema + code).  Aliases are NOT accepted.
 
-    The 14 ``ROUTE_INTENTS`` are the only values a new model proposal may use.
-    Deprecated values remain readable for historical analyses; they are rejected
-    by ``AnalysisProposal`` and normalized for display/routing.
+    Historical analyses may contain legacy intent strings in the database; the
+    read model returns them as plain strings and never parses them into this
+    enum.
     """
 
-    ANSWER = "ANSWER"
-    ASK_CLARIFICATION = "ASK_CLARIFICATION"
     ADD_REQUIREMENT = "ADD_REQUIREMENT"
     MODIFY_REQUIREMENT = "MODIFY_REQUIREMENT"
     WITHDRAW_REQUIREMENT = "WITHDRAW_REQUIREMENT"
-    SKIP = "SKIP"
+    CONFIRM_REQUIREMENT = "CONFIRM_REQUIREMENT"
+    RESOLVE_CONFLICT = "RESOLVE_CONFLICT"
     DEFER = "DEFER"
-    REORDER = "REORDER"
-    PAUSE_LISTEN = "PAUSE_LISTEN"
+    SKIP = "SKIP"
     LISTEN = "LISTEN"
     RESUME = "RESUME"
     REPORT = "REPORT"
     CLOSE_SESSION = "CLOSE_SESSION"
-    OFF_TOPIC = "OFF_TOPIC"
-    SENSITIVE_PRIVACY = "SENSITIVE_PRIVACY"
-    OUT_OF_SCOPE = "OUT_OF_SCOPE"
-    PRODUCT_HELP = "PRODUCT_HELP"
     ASK_QUESTION = "ASK_QUESTION"
-    CONFIRM_REQUIREMENT = "CONFIRM_REQUIREMENT"
-
-
-#: The 14 route intents a new analysis proposal may emit.
-ROUTE_INTENTS: frozenset[Intent] = frozenset(
-    {
-        Intent.ADD_REQUIREMENT,
-        Intent.MODIFY_REQUIREMENT,
-        Intent.WITHDRAW_REQUIREMENT,
-        Intent.CONFIRM_REQUIREMENT,
-        Intent.DEFER,
-        Intent.SKIP,
-        Intent.LISTEN,
-        Intent.RESUME,
-        Intent.REPORT,
-        Intent.CLOSE_SESSION,
-        Intent.ASK_QUESTION,
-        Intent.OFF_TOPIC,
-        Intent.OUT_OF_SCOPE,
-        Intent.SENSITIVE_PRIVACY,
-    }
-)
-
-#: Legacy values kept for reading historical analyses only.
-DEPRECATED_INTENTS: frozenset[Intent] = frozenset(
-    {
-        Intent.ANSWER,
-        Intent.ASK_CLARIFICATION,
-        Intent.PRODUCT_HELP,
-        Intent.PAUSE_LISTEN,
-        Intent.REORDER,
-    }
-)
-
-
-def normalize_intent(intent: Intent) -> Intent:
-    """Map a legacy intent to its closest route intent for display/routing.
-
-    ``REORDER`` has no chat route and is returned unchanged; callers that route
-    it should treat it as a no-op.  New proposals never contain legacy values.
-    """
-    return {
-        Intent.ANSWER: Intent.ADD_REQUIREMENT,
-        Intent.ASK_CLARIFICATION: Intent.ASK_QUESTION,
-        Intent.PRODUCT_HELP: Intent.ASK_QUESTION,
-        Intent.PAUSE_LISTEN: Intent.LISTEN,
-    }.get(intent, intent)
+    OFF_TOPIC = "OFF_TOPIC"
+    OUT_OF_SCOPE = "OUT_OF_SCOPE"
+    SENSITIVE_PRIVACY = "SENSITIVE_PRIVACY"
 
 
 class ConfirmationDecision(StrEnum):
@@ -399,6 +351,24 @@ class ConfirmationDecision(StrEnum):
     CONFIRM = "CONFIRM"
     REJECT = "REJECT"
     UNCLEAR = "UNCLEAR"
+
+
+class ConflictResolutionDecision(StrEnum):
+    """Structured decision for a pending cross-requirement conflict."""
+
+    KEEP_PARTICIPANT = "KEEP_PARTICIPANT"
+    REPLACE = "REPLACE"
+
+
+class RequirementActionKind(StrEnum):
+    """Conversational status / follow-up actions."""
+
+    DEFER = "DEFER"
+    SKIP = "SKIP"
+    NOT_APPLICABLE = "NOT_APPLICABLE"
+    FOLLOW_UP = "FOLLOW_UP"
+    RESOLVE_FOLLOW_UP = "RESOLVE_FOLLOW_UP"
+    CANCEL_FOLLOW_UP = "CANCEL_FOLLOW_UP"
 
 
 class SessionControlCommand(StrEnum):

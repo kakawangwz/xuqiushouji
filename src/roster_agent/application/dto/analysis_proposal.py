@@ -20,17 +20,19 @@ from typing import Annotated, Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from roster_agent.domain.enums import (
-    DEPRECATED_INTENTS,
     ConfidenceLevel,
     ConfirmationDecision,
+    ConflictResolutionDecision,
     ConstraintType,
     DimensionCode,
+    FollowUpType,
     Intent,
+    RequirementActionKind,
     ValueType,
 )
 from roster_agent.domain.errors import DomainError
 
-SCHEMA_VERSION = "1.0"
+SCHEMA_VERSION = "1.1"
 
 _FIELD_CODE_PATTERN = re.compile(r"^[A-Za-z][A-Za-z0-9_]{0,99}$")
 _RISK_FLAG_PATTERN = re.compile(r"^[A-Z][A-Z0-9_]{1,63}$")
@@ -115,13 +117,54 @@ class Ambiguity(BaseModel):
     reason: str = Field(min_length=1, max_length=500)
 
 
+class ConflictResolution(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    decision: ConflictResolutionDecision
+    chosen_display_no: str | None = Field(default=None, pattern=_DISPLAY_NO_PATTERN.pattern)
+    summary: str | None = Field(default=None, min_length=1, max_length=500)
+
+    @model_validator(mode="after")
+    def _decision_shape(self) -> ConflictResolution:
+        if self.decision is ConflictResolutionDecision.KEEP_PARTICIPANT:
+            if self.chosen_display_no is None:
+                raise ValueError("KEEP_PARTICIPANT requires chosen_display_no")
+        elif self.summary is None:
+            raise ValueError("REPLACE requires summary")
+        return self
+
+
+class RequirementAction(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    display_no: str = Field(pattern=_DISPLAY_NO_PATTERN.pattern)
+    action: RequirementActionKind
+    follow_up_type: FollowUpType | None = None
+    reason: str = Field(min_length=1, max_length=500)
+
+    @model_validator(mode="after")
+    def _follow_up_shape(self) -> RequirementAction:
+        needs_type = {
+            RequirementActionKind.FOLLOW_UP,
+            RequirementActionKind.RESOLVE_FOLLOW_UP,
+            RequirementActionKind.CANCEL_FOLLOW_UP,
+        }
+        if self.action in needs_type and self.follow_up_type is None:
+            raise ValueError(f"{self.action.value} requires follow_up_type")
+        if self.action not in needs_type and self.follow_up_type is not None:
+            raise ValueError(f"{self.action.value} must not carry follow_up_type")
+        return self
+
+
 class AnalysisProposal(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    schema_version: Literal["1.0"]
+    schema_version: Literal["1.1"]
     primary_intent: Intent
     secondary_intents: list[Intent] = Field(default_factory=list, max_length=10)
     confirmation_decision: ConfirmationDecision | None = None
+    conflict_resolution: ConflictResolution | None = None
+    requirement_actions: list[RequirementAction] = Field(default_factory=list, max_length=20)
     field_proposals: list[FieldProposal] = Field(default_factory=list, max_length=80)
     requirement_references: list[RequirementReference] = Field(default_factory=list, max_length=20)
     ambiguities: list[Ambiguity] = Field(default_factory=list, max_length=30)
@@ -132,14 +175,19 @@ class AnalysisProposal(BaseModel):
     @model_validator(mode="after")
     def _uniqueness(self) -> AnalysisProposal:
         all_intents = (self.primary_intent, *self.secondary_intents)
-        if any(intent in DEPRECATED_INTENTS for intent in all_intents):
-            raise ValueError("deprecated intents are not allowed in new proposals")
+        intent_set = set(all_intents)
         if len(set(self.secondary_intents)) != len(self.secondary_intents):
             raise ValueError("secondary_intents must be unique")
         if self.primary_intent in self.secondary_intents:
             raise ValueError("primary_intent must not repeat in secondary_intents")
         if len(set(self.risk_flags)) != len(self.risk_flags):
             raise ValueError("risk_flags must be unique")
+        if (Intent.RESOLVE_CONFLICT in intent_set) is not (self.conflict_resolution is not None):
+            raise ValueError("RESOLVE_CONFLICT and conflict_resolution must appear together")
+        if self.requirement_actions and not (
+            intent_set & {Intent.MODIFY_REQUIREMENT, Intent.DEFER, Intent.SKIP}
+        ):
+            raise ValueError("requirement_actions require MODIFY_REQUIREMENT, DEFER or SKIP")
         return self
 
     # -- helpers used by SchemaValidator ------------------------------------

@@ -1,6 +1,6 @@
 # 架构说明（实现版）
 
-> 对应设计文档：`specs/001-requirement-collection-mvp/plan.md`、`research.md`、`data-model.md`。
+> 方案基线：[技术方案 V2.1](医院排班系统售前访谈Agent_最终上线技术方案_V2.1.md)。
 > 本文只描述**已实现**的代码结构与关键不变量，避免与设计文档重复。
 
 ## 1. 进程与端口
@@ -74,7 +74,7 @@ infrastructure/              SQLAlchemy models/repositories, auth, DLP, audit,
 | 不变量 | 代码位置 |
 |---|---|
 | 三状态分离 | `domain/enums.py`、`db/models/requirement.py`、`presenters.py`、`Badges.tsx` |
-| 自动确认仅限 USER_STATEMENT | `domain/requirement/policies.py:allows_user_statement_confirmation`、`RequirementService.auto_confirm_user_statement`（仅 PAIN_POINT/GOAL、TO_CONFIRM、无歧义、非差异、用户本人）；仍只有 `TO_CONFIRM→CONFIRMED` |
+| 自动确认仅限 USER_STATEMENT | `domain/requirement/policies.py:allows_user_statement_confirmation`、`RequirementService.auto_confirm_user_statement`（所有类型、TO_CONFIRM、无歧义、非差异/冲突、用户本人）；仍只有 `TO_CONFIRM→CONFIRMED` |
 | 确认不改核验 | `domain/requirement/policies.py` |
 | 证据可定位 | `domain/text.py`、`EvidenceService`、`SchemaValidator` |
 | 版本只追加 | `RequirementService` 只插入 `RequirementVersion`，不更新历史 |
@@ -114,7 +114,8 @@ infrastructure/              SQLAlchemy models/repositories, auth, DLP, audit,
   `REDIRECT_LLM`（`OFF_TOPIC`/`OUT_OF_SCOPE`）、`SUBSTANTIVE_LLM`（其余）。
   `NONE` 在 fallback/LLM 之前短路。
 - substantive 回复由 `AssistantReplyService` 调用 LLM（prompt code
-  `assistant_reply/v1.5.0`）；回复先确认理解，再围绕本轮主问题展开。
+  `assistant_reply/v1.6.0`）；回复先确认理解，再围绕本轮主问题或冲突问题展开；
+  v1.6.0 支持 `question_kind=CONFLICT` 与新增 `performed_actions` 状态词。
 - redirect/explain 使用 `redirect_reply/v1.1.0`：OFF_TOPIC 简短回应后拉回；
   OUT_OF_SCOPE 先说明边界（不执行真实排班、审批发布或写生产系统，不承诺记录）
   再拉回；ASK_QUESTION 解释概念/产品能力后拉回。连续跑题次数从最近分析派生，
@@ -139,7 +140,7 @@ infrastructure/              SQLAlchemy models/repositories, auth, DLP, audit,
   LISTENING/PAUSED 不创建任何 assistant 消息。
 - 只有实际提出主问题的回复才把该问题节点标记为 `ASKED`；安全回复、产品帮助回复
   和空回复不改变问题计划状态。
-- 聊天控制：`SKIP`/`DEFER` 更新问题节点；`LISTEN`/`RESUME` 控制会话状态；
+- 聊天控制：`SKIP`/`DEFER` 更新问题节点（带 `requirement_actions` 时改为需求动作）；`LISTEN`/`RESUME` 控制会话状态；HTTP controls 已退役；
   `REPORT` 创建阶段报告请求；`CLOSE_SESSION` 关闭会话且不产生回复。
 - 确认/撤回采用两步动作：第一轮写 `sessions.pending_action_json` 并询问，
   第二轮读取 `confirmation_decision` 后才执行或取消。
@@ -154,7 +155,7 @@ infrastructure/              SQLAlchemy models/repositories, auth, DLP, audit,
 
 ## 8.1 HTTP surface 与本地验证台
 
-- 生产交付是 HTTP-only 服务，不部署 Web UI。`frontend/` 只用于本地验证与演示。
+- 生产交付是**对话 API 唯一入口**，不部署 Web UI。`frontend/` 只用于本地验证与演示。
 - `GET /messages/{id}/analysis` 为**只读**解析读取：返回最新解析与历史尝试（意图、
   维度、抽取字段、歧义、风险、模型/prompt），用于右侧“本轮理解”面板。
   `POST /analyses/{id}/corrections` 与 `POST /analyses/{id}/feedback` 仍不恢复；
@@ -162,7 +163,8 @@ infrastructure/              SQLAlchemy models/repositories, auth, DLP, audit,
   `analysis_feedback` 表保留。
 - 本地验证台右侧包含“本轮理解 / 冲突 / 报告”；“本轮理解”默认跟随最新用户消息，
   点击历史消息可固定，支持“回到最新”，切换会话时清空固定。面板只读，需求详情
-  只读，确认/编辑/撤回通过对话完成。
+  只读；确认/编辑/撤回/状态/制度核验/冲突解决/跟进更新的 HTTP 端点与前端按钮均已退役，
+  相关动作通过对话完成。`POST /sessions/{id}/reports` 仅在 local/test 挂载。
 - `GET /sessions/{id}/messages` 契约不变；前端用 `useInfiniteQuery` 读取
   `next_cursor`，首次自动加载全部页，按 `message_order` 去重排序；SSE
   `agent.message.completed` / `message.accepted` / `requirement.*` 后失效并重新

@@ -25,7 +25,6 @@ from roster_agent.domain.enums import (
     ConfidenceLevel,
     ConstraintType,
     FieldStatus,
-    Intent,
     ValueType,
 )
 from roster_agent.infrastructure.db.base import (
@@ -156,8 +155,3 @@ class AnalysisFeedback(Base):
         ),
         enum_check("feedback_type", AnalysisFeedbackType, "feedback_type_allowed"),
     )
-
-
-# Kept for explicitness: intents are validated in Pydantic, the DB stores the
-# canonical string.  This tuple fails fast if an enum member is renamed.
-_CANONICAL_INTENTS: tuple[str, ...] = tuple(intent.value for intent in Intent)

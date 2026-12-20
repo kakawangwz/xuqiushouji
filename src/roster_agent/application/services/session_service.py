@@ -3,31 +3,20 @@
 from __future__ import annotations
 
 import uuid
-from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any
 
 from roster_agent.application.dto.api_models import (
-    PatchSessionRequest,
-    QuestionPlanResponse,
-    ReportSummary,
-    RequirementSummaryDto,
     SessionControlRequest,
     SessionCreatedResponse,
     SessionDetail,
     SessionListResponse,
     SessionSummary,
 )
-from roster_agent.application.dto.session_restore import (
-    RestoreConsistency,
-    SessionRestoreResponse,
-)
 from roster_agent.application.services.authorization import AuthorizationService
 from roster_agent.application.services.event_service import EventService
 from roster_agent.application.services.presenters import (
     message_dto,
-    question_plan_response,
-    report_summary,
     session_detail,
     session_summary,
 )
@@ -65,8 +54,6 @@ from roster_agent.infrastructure.db.repositories.requirement_repository import (
 )
 from roster_agent.infrastructure.db.repositories.session_repository import SessionRepository
 
-SummaryProvider = Callable[[uuid.UUID, uuid.UUID], list[RequirementSummaryDto]]
-
 
 class SessionService:
     def __init__(
@@ -82,7 +69,6 @@ class SessionService:
         events: EventService,
         audit: AuditService,
         authz: AuthorizationService,
-        requirement_summaries: SummaryProvider | None = None,
     ) -> None:
         self.sessions = sessions
         self.references = references
@@ -94,7 +80,6 @@ class SessionService:
         self.events = events
         self.audit = audit
         self.authz = authz
-        self._requirement_summaries = requirement_summaries
 
     # -- create --------------------------------------------------------------
     def create(
@@ -118,7 +103,7 @@ class SessionService:
                 return self._created_response(existing)
         template = self.references.latest_template(template_code)
         if template is None:
-            template = self.references.template(template_code, "1.0.0")
+            template = self.references.template(template_code, "2.0.0")
         if template is None:
             raise DomainError("Template is not seeded", details={"template_code": template_code})
         session = Session(
@@ -217,91 +202,6 @@ class SessionService:
         self.authz.ensure_can_read(principal, session)
         return session
 
-    # -- patch ---------------------------------------------------------------
-    def patch(
-        self,
-        principal: Principal,
-        session_id: uuid.UUID,
-        request: PatchSessionRequest,
-        *,
-        request_id: str | None = None,
-        source_ip: str | None = None,
-    ) -> SessionDetail:
-        session = self._load_authorized(principal, session_id)
-        self.authz.ensure_can_write(principal, session)
-        if request.expected_revision is not None and request.expected_revision != session.revision:
-            raise VersionConflict(
-                "Session revision is stale",
-                details={"expected": request.expected_revision, "actual": session.revision},
-            )
-        if request.title:
-            before = {"title": session.title}
-            session.title = request.title
-            self.sessions.touch(session)
-            self.sessions.bump_revision(session)
-            self.audit.record(
-                tenant_id=principal.tenant_id,
-                actor_user_id=principal.user_id,
-                action="session.updated",
-                resource_type="SESSION",
-                resource_id=session.id,
-                request_id=request_id,
-                source_ip=source_ip,
-                before=before,
-                after={"title": session.title},
-            )
-
-        scope_changed = False
-        if request.scope is not None:
-            new_scope = request.scope.model_dump(exclude_none=True)
-            self.authz.ensure_can_write_scope(principal, new_scope)
-            if new_scope != (session.scope_json or {}):
-                before_scope = dict(session.scope_json or {})
-                session.scope_json = new_scope
-                scope_changed = True
-                self.audit.record(
-                    tenant_id=principal.tenant_id,
-                    actor_user_id=principal.user_id,
-                    action="session.scope_changed",
-                    resource_type="SESSION",
-                    resource_id=session.id,
-                    request_id=request_id,
-                    source_ip=source_ip,
-                    before={"scope": before_scope},
-                    after={"scope": new_scope},
-                )
-
-        new_scenario = request.scenario_type
-        scenario_changed = new_scenario is not None and new_scenario.value != session.scenario_type
-        changed_nodes: list[str] = []
-        if scenario_changed and new_scenario is not None:
-            old_scenario = session.scenario_type
-            session.scenario_type = new_scenario.value
-            changed_nodes = self.apply_scope_change(session, scenario_type=new_scenario)
-            self.audit.record(
-                tenant_id=principal.tenant_id,
-                actor_user_id=principal.user_id,
-                action="session.scenario_changed",
-                resource_type="SESSION",
-                resource_id=session.id,
-                request_id=request_id,
-                source_ip=source_ip,
-                before={"scenario_type": old_scenario},
-                after={
-                    "scenario_type": session.scenario_type,
-                    "changed_question_ids": changed_nodes[:50],
-                },
-            )
-        elif scope_changed:
-            # FR-026: a scope change must also re-evaluate the question plan.
-            changed_nodes = self.apply_scope_change(
-                session, scenario_type=ScenarioType(session.scenario_type)
-            )
-        if (scope_changed or scenario_changed) and not changed_nodes:
-            self.sessions.touch(session)
-            self.sessions.bump_revision(session)
-        return self.detail(principal, session_id)
-
     # -- controls ------------------------------------------------------------
     def control(
         self,
@@ -393,70 +293,3 @@ class SessionService:
         }[command]
 
     # -- restore -------------------------------------------------------------
-    def restore(self, principal: Principal, session_id: uuid.UUID) -> SessionRestoreResponse:
-        session = self._load_authorized(principal, session_id)
-        messages = self.messages.list_for_session(session.tenant_id, session.id, limit=100)[0]
-        summaries = (
-            self._requirement_summaries(session.tenant_id, session.id)
-            if self._requirement_summaries is not None
-            else []
-        )
-        node_rows = self.nodes.list_for_session(session.tenant_id, session.id)
-        plan: QuestionPlanResponse = question_plan_response(
-            plan_revision=session.question_plan_revision,
-            nodes=node_rows,
-            next_question_id=None,
-            next_question_text=None,
-        )
-        latest_snapshot = self.reports.latest_snapshot(session.tenant_id, session.id)
-        latest_report: ReportSummary | None = None
-        if latest_snapshot is not None:
-            unresolved = latest_snapshot.snapshot_json.get("unresolved", {})
-            latest_report = report_summary(
-                latest_snapshot,
-                unresolved_total=int(unresolved.get("unresolved_total", 0)),
-                collection_complete=bool(unresolved.get("is_complete", False)),
-            )
-        unprocessed = len(
-            self.messages.pending_before(session.tenant_id, session.id, session.next_input_seq - 1)
-        )
-        failed = len(
-            self.messages.failed_final_before(session.tenant_id, session.id, session.next_input_seq - 1)
-        )
-        orders = [m.message_order for m in messages]
-        contiguous = orders == list(range(1, len(orders) + 1))
-        consistency = RestoreConsistency(
-            message_order_contiguous=contiguous,
-            unprocessed_input_count=unprocessed,
-            failed_final_count=failed,
-            open_clarification_count=sum(1 for s in summaries if s.status == RequirementStatus.TO_CLARIFY),
-            session_revision=session.revision,
-            question_plan_revision=session.question_plan_revision,
-            latest_report_version=latest_snapshot.report_version if latest_snapshot else None,
-            consistent=contiguous and unprocessed == 0 and failed == 0,
-        )
-        return SessionRestoreResponse(
-            session=session_detail(
-                session, latest_report_version=latest_snapshot.report_version if latest_snapshot else None
-            ),
-            messages=[message_dto(m) for m in messages],
-            requirements=summaries,
-            question_plan=plan,
-            latest_report=latest_report,
-            consistency=consistency,
-        )
-
-    # -- scenario ------------------------------------------------------------
-    def apply_scope_change(self, session: Session, *, scenario_type: ScenarioType) -> list[str]:
-        """FR-026: recompute affected nodes when the scenario narrows the scope."""
-        allowed = allowed_dimensions_for_scenario(scenario_type.value)
-        changed = self.question_plans.recalculate_scope(session, allowed_dimensions=allowed)
-        if changed:
-            self.sessions.touch(session)
-            self.sessions.bump_revision(session)
-            self.events.emit(
-                session,
-                "question_plan.updated",
-                {"plan_revision": session.question_plan_revision, "changed_question_ids": changed},
-            )
-        return changed

@@ -148,8 +148,6 @@ class ActionResolver:
                     Intent.OFF_TOPIC,
                     Intent.OUT_OF_SCOPE,
                     Intent.ASK_QUESTION,
-                    Intent.ASK_CLARIFICATION,
-                    Intent.PRODUCT_HELP,
                 }
             )
             and not substantive
@@ -157,7 +155,7 @@ class ActionResolver:
         references = tuple(
             dict.fromkeys(reference.display_no for reference in proposal.requirement_references)
         )
-        if not pure_non_substantive:
+        if not pure_non_substantive and Intent.RESOLVE_CONFLICT not in intents:
             for dimension, items in grouped.items():
                 if not items:
                     continue
@@ -175,7 +173,7 @@ class ActionResolver:
                 )
 
         controls: list[DomainCommand] = []
-        if Intent.LISTEN in intents or Intent.PAUSE_LISTEN in intents:
+        if Intent.LISTEN in intents:
             controls.append(DomainCommand(kind=CommandKind.LISTEN, intent=Intent.LISTEN))
         if Intent.RESUME in intents:
             controls.append(DomainCommand(kind=CommandKind.RESUME, intent=Intent.RESUME))
@@ -189,7 +187,9 @@ class ActionResolver:
             )
         if Intent.CLOSE_SESSION in intents:
             controls.append(DomainCommand(kind=CommandKind.CLOSE_SESSION, intent=Intent.CLOSE_SESSION))
-        if Intent.DEFER in intents:
+        # When the turn carries structured requirement actions, DEFER/SKIP
+        # target requirements, not question-plan nodes.
+        if Intent.DEFER in intents and not proposal.requirement_actions:
             controls.append(
                 DomainCommand(
                     kind=CommandKind.DEFER_DIMENSION,
@@ -197,7 +197,7 @@ class ActionResolver:
                     intent=Intent.DEFER,
                 )
             )
-        if Intent.SKIP in intents:
+        if Intent.SKIP in intents and not proposal.requirement_actions:
             controls.append(DomainCommand(kind=CommandKind.SKIP_CURRENT, intent=Intent.SKIP))
         if Intent.CONFIRM_REQUIREMENT in intents:
             controls.append(

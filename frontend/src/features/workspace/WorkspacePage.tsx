@@ -12,7 +12,6 @@ import { ErrorState, Loading } from "../../shared/components/StateViews";
 import { RequirementList } from "../requirements/RequirementList";
 import { RequirementDetailDrawer } from "../requirements/RequirementDetail";
 import { ConversationPanel } from "../conversation/ConversationPanel";
-import { DialogueControls } from "../conversation/DialogueControls";
 import { QuestionPlanPanel } from "../conversation/QuestionPlanPanel";
 import { ConflictPanel } from "../conflicts/ConflictPanel";
 import { ReportPanel } from "../reports/ReportPanel";
@@ -196,7 +195,6 @@ export function WorkspacePage() {
         <section className="workspace-panel" aria-label="对话区">
           <div className="workspace-header">
             <h2>对话区</h2>
-            <DialogueControls session={session} />
           </div>
           <Tabs
             size="small"

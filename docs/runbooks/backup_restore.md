@@ -1,7 +1,6 @@
 # 备份与恢复 Runbook（MVP 试点基线）
 
-> 设计依据：[research.md D-16](../../specs/001-requirement-collection-mvp/research.md)、
-> 技术方案 §15.6。RPO/RTO 的最终数值必须由医院 IT 与业务负责人书面确认；
+> 设计依据：技术方案 §15.6。RPO/RTO 的最终数值必须由医院 IT 与业务负责人书面确认；
 > 本文给出试点基线，不代表已批准的正式指标。
 
 ## 1. 目标与范围

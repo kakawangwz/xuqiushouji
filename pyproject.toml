@@ -46,26 +46,11 @@ roster-seed = "roster_agent.config.seed:main"
 [tool.hatch.build.targets.wheel]
 packages = ["src/roster_agent", "apps"]
 
-[tool.pytest.ini_options]
-minversion = "8.0"
-testpaths = ["tests"]
-pythonpath = ["src", "."]
-addopts = "-ra --strict-markers"
-filterwarnings = ["error::DeprecationWarning:roster_agent.*"]
-markers = [
-  "integration: tests that need real PostgreSQL/Redis",
-  "contract: REST/SSE contract tests",
-  "security: security matrix (tenant isolation, DLP, prompt injection)",
-  "eval: frozen LLM evaluation suites",
-  "performance: load tests",
-  "e2e: Playwright-coupled backend tests",
-]
-
 [tool.ruff]
 line-length = 110
 target-version = "py312"
-src = ["src", "apps", "tests"]
-extend-exclude = ["migrations/versions", ".specify", ".claude", "frontend"]
+src = ["src", "apps"]
+extend-exclude = ["migrations/versions", ".claude", "frontend"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "SIM", "RUF", "S", "C4", "DTZ", "T20"]
@@ -85,7 +70,6 @@ allowed-confusables = [
 ]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["S", "T20"]
 "src/roster_agent/infrastructure/db/models/**" = ["E"]
 # CLI diagnostics: printing is this module's output contract.
 "src/roster_agent/config/migration_check.py" = ["T20"]

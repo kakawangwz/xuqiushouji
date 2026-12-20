@@ -18,6 +18,8 @@ export function ReportPanel({
   const [previewId, setPreviewId] = useState<string | null>(null);
   const [finalOpen, setFinalOpen] = useState(false);
   const [downloading, setDownloading] = useState(false);
+  // Report creation is only mounted by the local/test harness; production is chat-only.
+  const canGenerate = import.meta.env.MODE !== "production";
 
   const reportsQuery = useQuery({
     queryKey: queryKeys.reports(sessionId),
@@ -88,25 +90,27 @@ export function ReportPanel({
 
   return (
     <Space direction="vertical" style={{ width: "100%" }}>
-      <Card size="small" title="生成报告（基于不可变快照）">
-        <Space wrap>
-          <Button onClick={() => requestMutation.mutate("STAGE")} loading={requestMutation.isPending}>
-            阶段报告
-          </Button>
-          <Button onClick={() => setFinalOpen(true)} loading={requestMutation.isPending}>
-            最终报告
-          </Button>
-          <Button onClick={() => requestMutation.mutate("CHANGE")} loading={requestMutation.isPending}>
-            变更报告
-          </Button>
-          <Button onClick={() => void reportsQuery.refetch()} loading={reportsQuery.isFetching}>
-            刷新列表
-          </Button>
-        </Space>
-        <Typography.Paragraph type="secondary" style={{ marginTop: 8, marginBottom: 0 }}>
-          报告生成后内容固定；“报告已生成”不等于“需求收集已完成”，未决事项会单列。
-        </Typography.Paragraph>
-      </Card>
+      {canGenerate ? (
+        <Card size="small" title="生成报告（基于不可变快照）">
+          <Space wrap>
+            <Button onClick={() => requestMutation.mutate("STAGE")} loading={requestMutation.isPending}>
+              阶段报告
+            </Button>
+            <Button onClick={() => setFinalOpen(true)} loading={requestMutation.isPending}>
+              最终报告
+            </Button>
+            <Button onClick={() => requestMutation.mutate("CHANGE")} loading={requestMutation.isPending}>
+              变更报告
+            </Button>
+            <Button onClick={() => void reportsQuery.refetch()} loading={reportsQuery.isFetching}>
+              刷新列表
+            </Button>
+          </Space>
+          <Typography.Paragraph type="secondary" style={{ marginTop: 8, marginBottom: 0 }}>
+            报告生成后内容固定；“报告已生成”不等于“需求收集已完成”，未决事项会单列。
+          </Typography.Paragraph>
+        </Card>
+      ) : null}
 
       <List
         dataSource={reportsQuery.data ?? []}

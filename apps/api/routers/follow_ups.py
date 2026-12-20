@@ -1,4 +1,4 @@
-"""Follow-up list and updates (US5)."""
+"""Follow-up list endpoint (US5)."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ import uuid
 from fastapi import APIRouter, Depends, Query
 
 from apps.api.dependencies import RequestContext, ctx
-from roster_agent.application.dto.api_models import FollowUpDto, FollowUpListResponse, UpdateFollowUpRequest
+from roster_agent.application.dto.api_models import FollowUpListResponse
 from roster_agent.domain.errors import ResourceNotFound
 
 router = APIRouter(tags=["follow-ups"])
@@ -26,12 +26,3 @@ def list_follow_ups(
         context.principal, session, statuses=tuple(status_filter) if status_filter else None
     )
     return FollowUpListResponse(items=items)
-
-
-@router.patch("/follow-ups/{follow_up_id}", response_model=FollowUpDto)
-def update_follow_up(
-    follow_up_id: uuid.UUID,
-    payload: UpdateFollowUpRequest,
-    context: RequestContext = Depends(ctx),
-) -> FollowUpDto:
-    return context.services.follow_up_service.update(context.principal, follow_up_id, payload)

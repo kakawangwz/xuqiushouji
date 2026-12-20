@@ -8,7 +8,7 @@ Usage:
     uv run python -m roster_agent.config.seed \
         --tenant-code pilot-hospital \
         --template-code hospital_roster_general \
-        --template-version 1.0.0 \
+        --template-version 2.0.0 \
         --with-demo-users
 """
 
@@ -238,7 +238,7 @@ def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description="Seed tenant, users, roles and template")
     parser.add_argument("--tenant-code", required=True)
     parser.add_argument("--template-code", default="hospital_roster_general")
-    parser.add_argument("--template-version", default="1.0.0")
+    parser.add_argument("--template-version", default="2.0.0")
     parser.add_argument("--with-demo-users", action="store_true")
     args = parser.parse_args(argv)
     configure_logging("INFO", json_output=False)

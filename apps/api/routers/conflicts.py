@@ -1,13 +1,13 @@
-"""Conflict list and resolution (US5)."""
+"""Conflict list endpoint (US5)."""
 
 from __future__ import annotations
 
 import uuid
 
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Depends, Query
 
-from apps.api.dependencies import RequestContext, ctx, request_id_of
-from roster_agent.application.dto.api_models import ConflictDto, ConflictListResponse, ResolveConflictRequest
+from apps.api.dependencies import RequestContext, ctx
+from roster_agent.application.dto.api_models import ConflictListResponse
 from roster_agent.domain.errors import ResourceNotFound
 
 router = APIRouter(tags=["conflicts"])
@@ -30,15 +30,3 @@ def list_conflicts(
     if impact_level:
         items = [item for item in items if item.impact_level.value in impact_level]
     return ConflictListResponse(items=items)
-
-
-@router.post("/conflicts/{conflict_id}/resolve", response_model=ConflictDto)
-def resolve_conflict(
-    conflict_id: uuid.UUID,
-    payload: ResolveConflictRequest,
-    request: Request,
-    context: RequestContext = Depends(ctx),
-) -> ConflictDto:
-    return context.services.conflict_service.resolve(
-        context.principal, conflict_id, payload, request_id=request_id_of(request)
-    )

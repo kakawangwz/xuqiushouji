@@ -1,4 +1,4 @@
-"""Message intake, listing and recovery (US1, FR-006)."""
+"""Message intake and read endpoints (US1, FR-006)."""
 
 from __future__ import annotations
 
@@ -59,17 +59,3 @@ def list_messages(
 @router.get("/messages/{message_id}", response_model=MessageDto)
 def get_message(message_id: uuid.UUID, context: RequestContext = Depends(ctx)) -> MessageDto:
     return context.services.message_service.get(context.principal, message_id)
-
-
-@router.post(
-    "/messages/{message_id}/retry",
-    status_code=status.HTTP_202_ACCEPTED,
-    response_model=MessageDto,
-)
-def retry_message(message_id: uuid.UUID, context: RequestContext = Depends(ctx)) -> MessageDto:
-    return context.services.message_service.retry(context.principal, message_id)
-
-
-@router.post("/messages/{message_id}/skip-processing", response_model=MessageDto)
-def skip_processing(message_id: uuid.UUID, context: RequestContext = Depends(ctx)) -> MessageDto:
-    return context.services.message_service.skip_processing(context.principal, message_id)

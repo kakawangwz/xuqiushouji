@@ -1,22 +1,16 @@
-"""Requirement ledger endpoints (US1/US2)."""
+"""Requirement ledger read-only endpoints (US1/US2)."""
 
 from __future__ import annotations
 
 import uuid
 
-from fastapi import APIRouter, Depends, Query, Request, status
+from fastapi import APIRouter, Depends, Query
 
-from apps.api.dependencies import RequestContext, ctx, request_id_of
+from apps.api.dependencies import RequestContext, ctx
 from roster_agent.application.dto.api_models import (
-    AuthorityVerificationDto,
-    AuthorityVerificationRequest,
-    ConfirmRequirementRequest,
-    PatchRequirementRequest,
     RequirementDetailDto,
     RequirementListResponse,
     RequirementVersionDto,
-    StatusCommandRequest,
-    WithdrawRequirementRequest,
 )
 from roster_agent.infrastructure.db.repositories.base import decode_cursor, encode_cursor
 
@@ -69,108 +63,6 @@ def get_requirement(
     requirement_id: uuid.UUID, context: RequestContext = Depends(ctx)
 ) -> RequirementDetailDto:
     return context.services.requirement_service.detail(context.principal, requirement_id)
-
-
-@router.patch("/requirements/{requirement_id}", response_model=RequirementDetailDto)
-def patch_requirement(
-    requirement_id: uuid.UUID,
-    payload: PatchRequirementRequest,
-    request: Request,
-    context: RequestContext = Depends(ctx),
-) -> RequirementDetailDto:
-    context.services.requirement_service.update(
-        context.principal,
-        requirement_id,
-        payload,
-        request_id=request_id_of(request),
-        source_ip=request.client.host if request.client else None,
-    )
-    return context.services.requirement_service.detail(context.principal, requirement_id)
-
-
-@router.post("/requirements/{requirement_id}/confirm", response_model=RequirementDetailDto)
-def confirm_requirement(
-    requirement_id: uuid.UUID,
-    payload: ConfirmRequirementRequest,
-    request: Request,
-    context: RequestContext = Depends(ctx),
-) -> RequirementDetailDto:
-    context.services.requirement_service.confirm(
-        context.principal,
-        requirement_id,
-        payload,
-        request_id=request_id_of(request),
-        source_ip=request.client.host if request.client else None,
-    )
-    return context.services.requirement_service.detail(context.principal, requirement_id)
-
-
-@router.post("/requirements/{requirement_id}/withdraw", response_model=RequirementDetailDto)
-def withdraw_requirement(
-    requirement_id: uuid.UUID,
-    payload: WithdrawRequirementRequest,
-    request: Request,
-    context: RequestContext = Depends(ctx),
-) -> RequirementDetailDto:
-    context.services.requirement_service.withdraw(
-        context.principal,
-        requirement_id,
-        payload,
-        request_id=request_id_of(request),
-        source_ip=request.client.host if request.client else None,
-    )
-    return context.services.requirement_service.detail(context.principal, requirement_id)
-
-
-@router.post("/requirements/{requirement_id}/status", response_model=RequirementDetailDto)
-def status_command(
-    requirement_id: uuid.UUID,
-    payload: StatusCommandRequest,
-    request: Request,
-    context: RequestContext = Depends(ctx),
-) -> RequirementDetailDto:
-    context.services.requirement_service.status_command(
-        context.principal,
-        requirement_id,
-        payload,
-        request_id=request_id_of(request),
-        source_ip=request.client.host if request.client else None,
-    )
-    return context.services.requirement_service.detail(context.principal, requirement_id)
-
-
-@router.post(
-    "/requirements/{requirement_id}/authority-verifications",
-    status_code=status.HTTP_201_CREATED,
-    response_model=AuthorityVerificationDto,
-)
-def add_authority_verification(
-    requirement_id: uuid.UUID,
-    payload: AuthorityVerificationRequest,
-    request: Request,
-    context: RequestContext = Depends(ctx),
-) -> AuthorityVerificationDto:
-    row = context.services.authority.verify(
-        context.principal,
-        requirement_id,
-        payload,
-        request_id=request_id_of(request),
-        source_ip=request.client.host if request.client else None,
-    )
-    return AuthorityVerificationDto(
-        verification_id=str(row.id),
-        requirement_id=str(row.requirement_id),
-        version_no=row.version_no,
-        verifier_user_id=str(row.verifier_user_id),
-        verifier_role=row.verifier_role,
-        source_reference=row.source_reference_json,
-        scope=row.scope_json,
-        effective_from=row.effective_from,
-        effective_to=row.effective_to,
-        verification_result=row.verification_result,  # type: ignore[arg-type]
-        note=row.note,
-        created_at=row.created_at,
-    )
 
 
 @router.get("/requirements/{requirement_id}/versions", response_model=list[RequirementVersionDto])

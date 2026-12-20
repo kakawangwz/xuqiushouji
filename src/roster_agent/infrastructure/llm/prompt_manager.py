@@ -16,7 +16,12 @@ from roster_agent.domain.errors import DomainError
 
 DEFAULT_PROMPT_ROOT = Path(__file__).resolve().parents[3] / ".." / "templates" / "prompts"
 ANALYSIS_PROMPT_CODE = "analysis_proposal"
-ANALYSIS_SCHEMA_VERSION = "1.0"
+ANALYSIS_SCHEMA_VERSION = "1.1"
+PROMPT_SCHEMA_VERSIONS: dict[str, str] = {
+    "analysis_proposal": "1.1",
+    "assistant_reply": "1.0",
+    "redirect_reply": "1.0",
+}
 
 
 @dataclass(frozen=True, slots=True)
@@ -67,7 +72,7 @@ class PromptManager:
             version=chosen,
             system_prompt=system_prompt,
             output_schema=schema,
-            schema_version=ANALYSIS_SCHEMA_VERSION,
+            schema_version=PROMPT_SCHEMA_VERSIONS.get(code, ANALYSIS_SCHEMA_VERSION),
             content_hash=content_hash,
         )
 
